@@ -175,6 +175,12 @@ the terminal history even though each update clears and redraws the viewport.
 - Git remains the source of truth; the extension does not maintain a separate worktree database.
 - This extension is designed for bare-repo + worktree workflows, not normal single-folder repos.
 
+## Test the extension locally
+
+Open this repository folder in VS Code, run `npm ci`, then press **F5** with **Run Worktree Manager Extension** selected. VS Code creates two local bare Git repositories with two worktrees each, builds the extension, and opens the fixture workspace in an Extension Development Host. No external repositories are needed.
+
+To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the manual fixtures, close the Development Host and delete `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` before pressing **F5** again.
+
 ## License
 
 MIT

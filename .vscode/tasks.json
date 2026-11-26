@@ -2,11 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      // Wipe the isolated dev-host profile so every launch starts clean —
-      // prevents "Could not register service worker: ... invalid state".
-      "label": "reset-dev-profile",
-      "type": "shell",
-      "command": "rm -rf \"${workspaceFolder}/.vscode/.dev-profile\"",
+      "label": "prepare-dev-workspace",
+      "type": "process",
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/prepare-dev-workspace.js"],
       "presentation": { "reveal": "silent", "panel": "shared", "close": true },
       "problemMatcher": []
     },
@@ -15,10 +14,22 @@
       "type": "npm",
       "script": "compile",
       "options": { "cwd": "${workspaceFolder}" },
-      "dependsOn": ["reset-dev-profile"],
-      "dependsOrder": "sequence",
       "problemMatcher": ["$tsc"],
       "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "prepare-extension-host",
+      "dependsOn": ["prepare-dev-workspace", "compile"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "test",
+      "type": "npm",
+      "script": "test",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
     },
     {
       "label": "watch",

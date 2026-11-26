@@ -5,3 +5,5 @@ media/
 *.vsix
 coverage/
 .vscode/.dev-profile/
+.vscode/.dev-fixtures/
+.vscode/.worktree-manager-dev.code-workspace
