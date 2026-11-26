@@ -18,7 +18,7 @@ export class RepoNode extends vscode.TreeItem {
 export class WorktreeNode extends vscode.TreeItem {
   constructor(
     readonly worktree: Worktree,
-    checked: boolean,
+    _checked: boolean,
   ) {
     super(
       `${worktree.name} (${worktree.branch ?? "detached"})`,
@@ -28,7 +28,6 @@ export class WorktreeNode extends vscode.TreeItem {
     this.iconPath = dotIcon(worktree.color);
     this.tooltip = worktree.path;
     this.resourceUri = vscode.Uri.file(worktree.path);
-    void checked;
   }
 }
 
@@ -107,7 +106,7 @@ export class WorktreeProvider
   private async getChildrenForRepo(repo: BareRepository): Promise<Node[]> {
     return profileAsync(
       "tree.getChildrenForRepo",
-      async () => {
+      async (): Promise<Node[]> => {
         try {
           const all = await listAllWorktrees();
           const entry = [...all].find(

@@ -8,6 +8,7 @@ export default defineConfig([
     ignores: [
       "out/**",
       "dist/**",
+      "coverage/**",
       "node_modules/**",
       "webview/__tests__/**",
       "src/__tests__/**",
@@ -73,6 +74,12 @@ export default defineConfig([
       "max-params": ["error", 5],
       "no-return-assign": "error",
       "no-param-reassign": "error",
+    },
+  },
+  {
+    files: ["src/worktreeView.ts", "webview/hooks/terminalUtilsLinks.ts"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
     },
   },
 ]);

@@ -1,4 +1,3 @@
-import React from "react";
 import { createRoot } from "react-dom/client";
 import { VsCodeContext, type VsCodeApi } from "./hooks/useVsCode";
 import { App, type AppState } from "./App";

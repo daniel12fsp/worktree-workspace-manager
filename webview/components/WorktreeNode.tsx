@@ -13,13 +13,11 @@ interface Props {
 }
 
 export const WorktreeNode = React.memo(function WorktreeNode({
-  repoLabel,
   worktree,
   collapsed,
   onToggle,
   onCreateTerminal,
   loading,
-  onSetExplorerWorktree,
 }: Props) {
   const vscode = useVsCode();
 
@@ -80,9 +78,6 @@ export const WorktreeNode = React.memo(function WorktreeNode({
     },
     [worktree.kind, worktree.path, vscode],
   );
-
-  void repoLabel;
-  void onSetExplorerWorktree;
 
   const handleAdd = useCallback(
     (e: React.MouseEvent) => {

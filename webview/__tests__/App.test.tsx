@@ -22,53 +22,61 @@ const mockRegisterCsiHandler = vi.fn(
 );
 
 vi.mock("@xterm/xterm", () => ({
-  Terminal: vi.fn().mockImplementation(() => ({
-    open: vi.fn(),
-    write: vi.fn(),
-    paste: vi.fn(),
-    reset: vi.fn(),
-    clear: vi.fn(),
-    focus: vi.fn(),
-    resize: vi.fn(),
-    onData: mockTerminalOnData,
-    onBinary: mockTerminalOnBinary,
-    onFocus: vi.fn(() => ({ dispose: vi.fn() })),
-    onBlur: vi.fn(() => ({ dispose: vi.fn() })),
-    loadAddon: vi.fn(),
-    registerLinkProvider: vi.fn(),
-    parser: { registerCsiHandler: mockRegisterCsiHandler },
-    buffer: { active: { getLine: vi.fn() } },
-    attachCustomKeyEventHandler: vi.fn(),
-    hasSelection: vi.fn(() => false),
-    getSelection: vi.fn(() => ""),
-    element: document.createElement("div"),
-    dispose: vi.fn(),
-  })),
+  Terminal: vi.fn(function () {
+    return {
+      open: vi.fn(),
+      write: vi.fn(),
+      paste: vi.fn(),
+      reset: vi.fn(),
+      clear: vi.fn(),
+      focus: vi.fn(),
+      resize: vi.fn(),
+      onData: mockTerminalOnData,
+      onBinary: mockTerminalOnBinary,
+      onFocus: vi.fn(() => ({ dispose: vi.fn() })),
+      onBlur: vi.fn(() => ({ dispose: vi.fn() })),
+      loadAddon: vi.fn(),
+      registerLinkProvider: vi.fn(),
+      parser: { registerCsiHandler: mockRegisterCsiHandler },
+      buffer: { active: { getLine: vi.fn() } },
+      attachCustomKeyEventHandler: vi.fn(),
+      hasSelection: vi.fn(() => false),
+      getSelection: vi.fn(() => ""),
+      element: document.createElement("div"),
+      dispose: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock("@xterm/addon-search", () => ({
-  SearchAddon: vi.fn().mockImplementation(() => ({
-    findNext: vi.fn(),
-    findPrevious: vi.fn(),
-    clearDecorations: vi.fn(),
-    onDidChangeResults: vi.fn(() => ({ dispose: vi.fn() })),
-    dispose: vi.fn(),
-  })),
+  SearchAddon: vi.fn(function () {
+    return {
+      findNext: vi.fn(),
+      findPrevious: vi.fn(),
+      clearDecorations: vi.fn(),
+      onDidChangeResults: vi.fn(() => ({ dispose: vi.fn() })),
+      dispose: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock("@xterm/addon-fit", () => ({
-  FitAddon: vi.fn().mockImplementation(() => ({
-    fit: vi.fn(),
-    proposeDimensions: vi.fn(() => ({ cols: 80, rows: 24 })),
-    dispose: vi.fn(),
-  })),
+  FitAddon: vi.fn(function () {
+    return {
+      fit: vi.fn(),
+      proposeDimensions: vi.fn(() => ({ cols: 80, rows: 24 })),
+      dispose: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock("@xterm/addon-serialize", () => ({
-  SerializeAddon: vi.fn().mockImplementation(() => ({
-    serialize: vi.fn(() => "serialized terminal state"),
-    dispose: vi.fn(),
-  })),
+  SerializeAddon: vi.fn(function () {
+    return {
+      serialize: vi.fn(() => "serialized terminal state"),
+      dispose: vi.fn(),
+    };
+  }),
 }));
 
 const createMockVsCode = (): VsCodeApi => ({

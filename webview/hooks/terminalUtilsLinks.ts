@@ -19,9 +19,8 @@ export function sanitizeReplayedTerminalOutput(data: string): string {
 
 export function stripTerminalGeneratedInput(
   data: string,
-  activeSessionState?: unknown,
+  _activeSessionState?: unknown,
 ): string {
-  void activeSessionState;
   return data;
 }
 

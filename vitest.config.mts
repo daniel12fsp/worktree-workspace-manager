@@ -8,10 +8,23 @@ const __dirname = path.dirname(__filename);
 export default defineConfig({
   test: {
     globals: true,
-    include: ["src/**/*.test.ts", "webview/**/*.test.{ts,tsx}"],
-    environmentMatchGlobs: [
-      ["src/**", "node"],
-      ["webview/**", "jsdom"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "extension",
+          include: ["src/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "webview",
+          include: ["webview/**/*.test.{ts,tsx}"],
+          environment: "jsdom",
+        },
+      },
     ],
     coverage: {
       provider: "v8",

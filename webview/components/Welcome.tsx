@@ -1,4 +1,3 @@
-import React from "react";
 import { useVsCode } from "../hooks/useVsCode";
 
 interface Props {

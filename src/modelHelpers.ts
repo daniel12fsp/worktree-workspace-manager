@@ -19,8 +19,7 @@ export const modelState = {
   repositoriesPromiseSignature: undefined as string | undefined,
   worktreesCache: undefined as WorktreesCache | undefined,
   worktreesPromise: undefined as
-    | Promise<Map<BareRepository, Worktree[]>>
-    | undefined,
+    Promise<Map<BareRepository, Worktree[]>> | undefined,
   worktreesPromiseSignature: undefined as string | undefined,
   cacheVersion: 0,
 };

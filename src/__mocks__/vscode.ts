@@ -142,8 +142,7 @@ const asyncUndefined = (): Promise<undefined> => Promise.resolve(undefined);
 export const workspace = {
   workspaceFile: null as MockUri | null,
   workspaceFolders: null as
-    | { uri: MockUri; name: string; index: number }[]
-    | null,
+    { uri: MockUri; name: string; index: number }[] | null,
   getConfiguration: vi.fn((section?: string) => ({
     get: (key: string, defaultValue?: unknown): unknown =>
       configStore.get(section ? `${section}.${key}` : key) ?? defaultValue,

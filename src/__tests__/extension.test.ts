@@ -29,29 +29,33 @@ vi.mock("../model", () => ({
   resolveGitDir: vi.fn(async (p: string) => p),
 }));
 vi.mock("../embeddedTerminalView", () => ({
-  EmbeddedTerminalViewProvider: vi.fn().mockImplementation(() => ({
-    dispose: vi.fn(),
-    refresh: vi.fn(),
-    resolveWebviewView: vi.fn(),
-    openTerminal: vi.fn(),
-    openTerminalForPath: vi.fn(),
-    openNativeTerminalForPath: vi.fn(),
-    focusTerminal: vi.fn(),
-    selectPreviousTerminal: vi.fn(),
-    selectNextTerminal: vi.fn(),
-    killRepoTerminals: vi.fn(),
-    killWorktreeTerminals: vi.fn(),
-    onDidChangeExplorerWorktree: vi.fn(() => ({ dispose: vi.fn() })),
-  })),
+  EmbeddedTerminalViewProvider: vi.fn(function () {
+    return {
+      dispose: vi.fn(),
+      refresh: vi.fn(),
+      resolveWebviewView: vi.fn(),
+      openTerminal: vi.fn(),
+      openTerminalForPath: vi.fn(),
+      openNativeTerminalForPath: vi.fn(),
+      focusTerminal: vi.fn(),
+      selectPreviousTerminal: vi.fn(),
+      selectNextTerminal: vi.fn(),
+      killRepoTerminals: vi.fn(),
+      killWorktreeTerminals: vi.fn(),
+      onDidChangeExplorerWorktree: vi.fn(() => ({ dispose: vi.fn() })),
+    };
+  }),
 }));
 vi.mock("../worktreeView", () => ({
   RepoNode: vi.fn(),
   WorktreeNode: vi.fn(),
-  WorktreeProvider: vi.fn().mockImplementation(() => ({
-    dispose: vi.fn(),
-    refresh: vi.fn(),
-    onDidChangeTreeData: vi.fn(),
-  })),
+  WorktreeProvider: vi.fn(function () {
+    return {
+      dispose: vi.fn(),
+      refresh: vi.fn(),
+      onDidChangeTreeData: vi.fn(),
+    };
+  }),
 }));
 vi.mock("../editorTabs", () => ({
   closeEditorsForRepository: vi.fn(async () => {}),

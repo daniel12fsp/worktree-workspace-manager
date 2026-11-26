@@ -1,5 +1,3 @@
-import React from "react";
-
 export function FindBox() {
   const handleSearch = (previous: boolean) => {
     const findInput = document.getElementById(
