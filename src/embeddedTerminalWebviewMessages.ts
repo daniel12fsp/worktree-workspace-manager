@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import * as vscode from "vscode";
 import { EmbeddedTerminalActions } from "./embeddedTerminalActions";
 import {
@@ -12,11 +13,17 @@ import {
 } from "./terminalEnvironment";
 
 export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalActions {
+  protected reloadProfileStartedAt: number | undefined;
+
   protected webviewMessageHandlers(
     message: WebviewMessage,
   ): Partial<Record<string, WebviewMessageHandler>> {
     return {
       ready: async () => {
+        const view = this.view;
+        const reloadId = this.webviewReloadId;
+        const isCurrentView = () =>
+          this.view === view && this.webviewReloadId === reloadId;
         this.webviewReady = true;
         this.fallbackRendered = false;
         this.initialReplayPending =
@@ -25,12 +32,27 @@ export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalAc
           sessionCount: this.sessions.size,
         });
         await this.renderSessions();
-        if (!this.webviewTerminalStateInitialized) {
+        if (isCurrentView() && !this.webviewTerminalStateInitialized) {
           await this.postSessionReplays();
+          if (!isCurrentView()) return;
           this.webviewTerminalStateInitialized = true;
           this.initialReplayPending = false;
           this.flushTerminalOutput();
         }
+      },
+      replayProfileResult: () => {
+        const started = this.reloadProfileStartedAt;
+        if (started === undefined) return;
+        this.reloadProfileStartedAt = undefined;
+        log("terminal webview reload profile", {
+          sessionCount: Number(message.sessionCount) || 0,
+          failedSessions: Number(message.failedSessions) || 0,
+          documentToParsedMs: numberOrUndefined(message.documentToParsedMs),
+          documentToFrameMs: numberOrUndefined(message.documentToFrameMs),
+          commandToFrameReportMs: Number(
+            (performance.now() - started).toFixed(2),
+          ),
+        });
       },
       webviewBootstrap: () => {
         this.webviewReady = true;

@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { performance } from "node:perf_hooks";
 import * as vscode from "vscode";
 import type { BareRepository, Worktree } from "./model";
 import { EmbeddedTerminalMessages } from "./embeddedTerminalMessages";
@@ -11,6 +12,8 @@ export class EmbeddedTerminalViewProvider
   extends EmbeddedTerminalMessages
   implements vscode.WebviewViewProvider, vscode.Disposable
 {
+  private reloadSequence = 0;
+
   dispose(): void {
     this.explorerWorktreeChanged.dispose();
     if (this.outputFlushTimer) {
@@ -126,22 +129,46 @@ export class EmbeddedTerminalViewProvider
     );
   }
 
+  profileWebviewReload(): void {
+    if (!this.view?.visible || !this.webviewTerminalStateInitialized) {
+      void vscode.window.showWarningMessage(
+        "Open Terminals by Worktree and wait until it is ready before profiling a reload.",
+      );
+      return;
+    }
+    this.webviewReloadId = ++this.reloadSequence;
+    this.reloadProfileStartedAt = performance.now();
+    this.resetWebviewReadiness();
+    this.view.webview.html = this.html(this.view.webview);
+  }
+
+  private resetWebviewReadiness(): void {
+    this.webviewReady = false;
+    this.webviewTerminalStateInitialized = false;
+    this.fallbackRendered = false;
+    this.initialReplayPending = this.sessions.size > 0;
+  }
+
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     profileMark("terminal.resolveWebviewView");
     log("Terminals by Worktree resolve webview view", {
       visible: webviewView.visible,
     });
     this.view = webviewView;
-    this.webviewReady = false;
-    this.webviewTerminalStateInitialized = false;
-    this.fallbackRendered = false;
-    this.initialReplayPending = Boolean(this.sessions.size);
+    this.webviewReloadId = undefined;
+    this.reloadProfileStartedAt = undefined;
+    this.resetWebviewReadiness();
     webviewView.webview.options = {
       enableScripts: true,
       enableCommandUris: true,
       localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")],
     };
     webviewView.webview.onDidReceiveMessage(async (message: WebviewMessage) => {
+      if (
+        this.view !== webviewView ||
+        message.reloadId !== this.webviewReloadId
+      )
+        return;
       try {
         await this.handleWebviewMessage(message);
       } catch (error) {
@@ -169,7 +196,7 @@ export class EmbeddedTerminalViewProvider
       vscode.Uri.joinPath(this.extensionUri, "media", "dist", "index.css"),
     );
     return `<!doctype html>
-<html lang="en">
+<html lang="en"${this.webviewReloadId === undefined ? "" : ` data-reload-id="${String(this.webviewReloadId)}"`}>
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource};">

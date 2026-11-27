@@ -277,6 +277,10 @@
         "title": "Terminals by Worktree: Focus Active Terminal"
       },
       {
+        "command": "worktreeManager.profileTerminalReload",
+        "title": "Terminals by Worktree: Profile Webview Reload"
+      },
+      {
         "command": "worktreeManager.selectPreviousEmbeddedTerminal",
         "title": "Terminals by Worktree: Select Terminal Above"
       },

@@ -132,6 +132,12 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("worktreeManager.refresh", refreshAll),
     vscode.commands.registerCommand(
+      "worktreeManager.profileTerminalReload",
+      () => {
+        terminalProvider.profileWebviewReload();
+      },
+    ),
+    vscode.commands.registerCommand(
       "worktreeManager.addWorktree",
       async (node?: RepoNode | { repo?: BareRepository }) => {
         await addWorktree(node?.repo ?? selectedRepo);

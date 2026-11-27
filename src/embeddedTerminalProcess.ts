@@ -9,10 +9,7 @@ import type {
 } from "./embeddedTerminalTypes";
 import { EmbeddedTerminalStore } from "./embeddedTerminalStore";
 import { log, logError } from "./logger";
-import {
-  stripEveryTerminalSequence,
-  TerminalControlSanitizer,
-} from "./terminalControl";
+import { TerminalControlSanitizer } from "./terminalControl";
 import { consumeActivityMarkers } from "./terminalActivity";
 import {
   cleanupShellWrapper,
@@ -130,9 +127,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
       activityMarkerRemainder: "",
       previewLineRemainder: "",
       previewPendingCarriageReturn: false,
-      previewSanitizer: new TerminalControlSanitizer(
-        stripEveryTerminalSequence,
-      ),
+      previewSanitizer: TerminalControlSanitizer.forPreview(),
       wrapperCleanupPaths: wrapper.cleanupPaths,
     };
     this.terminalOrder.set(id, ++this.terminalOrderSeq);
@@ -288,8 +283,42 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
       }
       return;
     }
-    if (this.outputInFlightSessionId) return;
+    if (this.initialReplayPending || this.outputInFlightSessionId) return;
 
+    const id = this.nextOutputDeliverySessionId();
+    if (!id) return;
+    const pending = this.pendingOutputBySession.get(id);
+    if (!pending) return;
+    const output = dequeueOutput(pending, MAX_OUTPUT_MESSAGE_CHARS);
+    if (pending.charCount === 0) this.pendingOutputBySession.delete(id);
+    if (!output.data) return;
+
+    this.outputInFlightSessionId = id;
+    this.lastOutputDeliverySessionId = id;
+    const view = this.view;
+    const reloadId = this.webviewReloadId;
+    const dropFailedDelivery = () => {
+      if (
+        this.view === view &&
+        this.webviewReloadId === reloadId &&
+        this.outputInFlightSessionId === id
+      ) {
+        this.clearOutputDelivery(id);
+      }
+    };
+    void view.webview
+      .postMessage({
+        type: "output",
+        id,
+        data: output.data,
+        outputOffset: output.outputOffset,
+      })
+      .then((delivered) => {
+        if (!delivered) dropFailedDelivery();
+      }, dropFailedDelivery);
+  }
+
+  private nextOutputDeliverySessionId(): string | undefined {
     const orderedIds = this.orderedSessions([...this.sessions.values()]).map(
       (session) => session.id,
     );
@@ -306,37 +335,9 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
             ...(this.activeSessionId ? [this.activeSessionId] : []),
             ...orderedIds,
           ];
-    const id = ids.find((candidate) =>
+    return ids.find((candidate) =>
       Boolean(this.pendingOutputBySession.get(candidate)?.charCount),
     );
-    if (!id) return;
-    const pending = this.pendingOutputBySession.get(id);
-    if (!pending) return;
-    const output = dequeueOutput(pending, MAX_OUTPUT_MESSAGE_CHARS);
-    if (pending.charCount === 0) this.pendingOutputBySession.delete(id);
-    if (!output.data) return;
-
-    this.outputInFlightSessionId = id;
-    this.lastOutputDeliverySessionId = id;
-    void this.view.webview
-      .postMessage({
-        type: "output",
-        id,
-        data: output.data,
-        outputOffset: output.outputOffset,
-      })
-      .then(
-        (delivered) => {
-          if (!delivered && this.outputInFlightSessionId === id) {
-            this.clearOutputDelivery(id);
-          }
-        },
-        () => {
-          if (this.outputInFlightSessionId === id) {
-            this.clearOutputDelivery(id);
-          }
-        },
-      );
   }
 
   protected terminalOutputRendered(id: string): void {

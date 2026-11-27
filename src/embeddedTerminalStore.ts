@@ -7,10 +7,7 @@ import type {
   WorkspaceTerminalState,
 } from "./embeddedTerminalTypes";
 import { log, logError } from "./logger";
-import {
-  stripEveryTerminalSequence,
-  TerminalControlSanitizer,
-} from "./terminalControl";
+import { TerminalControlSanitizer } from "./terminalControl";
 import {
   cleanupShellWrapper,
   sanitizedOutputForEditor,
@@ -27,6 +24,7 @@ export abstract class EmbeddedTerminalStore {
   protected readonly terminalSeqByWorktree = new Map<string, number>();
   protected webviewReady = false;
   protected webviewTerminalStateInitialized = false;
+  protected webviewReloadId: number | undefined;
   protected fallbackRendered = false;
   protected initialReplayPending = false;
   protected terminalCols = 80;
@@ -161,16 +159,16 @@ export abstract class EmbeddedTerminalStore {
     session.preview = "";
     session.previewLineRemainder = "";
     session.previewPendingCarriageReturn = false;
-    session.previewSanitizer = new TerminalControlSanitizer(
-      stripEveryTerminalSequence,
-    );
+    session.previewSanitizer = TerminalControlSanitizer.forPreview();
     this.clearOutputDelivery(id);
     this.view?.webview.postMessage({ type: "clear", id });
     await this.renderSessions();
   }
 
   protected async postSessionReplays(): Promise<void> {
-    if (!this.view) return;
+    const view = this.view;
+    if (!view) return;
+    const reloadId = this.webviewReloadId;
     const replays = [...this.sessions.values()].map((session) => {
       const snapshot = validTerminalSnapshot(session);
       return {
@@ -184,8 +182,15 @@ export abstract class EmbeddedTerminalStore {
       };
     });
     for (const replay of replays) this.clearOutputDelivery(replay.id);
+    if (reloadId !== undefined) {
+      await view.webview.postMessage({
+        type: "replayProfileStart",
+        sessionCount: replays.length,
+      });
+    }
     for (const replay of replays) {
-      await this.view.webview.postMessage(replay);
+      if (this.view !== view || this.webviewReloadId !== reloadId) return;
+      await view.webview.postMessage(replay);
     }
   }
 
@@ -258,6 +263,16 @@ function retainedOutputFromOffset(
   session: EmbeddedSession,
   outputOffset: number,
 ): string {
-  const retained = session.output.join("");
-  return retained.slice(outputOffset - session.outputStartOffset);
+  let remaining = session.outputEndOffset - outputOffset;
+  if (remaining === 0) return "";
+
+  // Join only the suffix; slicing a full history join can keep its backing
+  // string alive for the lifetime of the replay batch.
+  let first = session.output.length;
+  while (first > 0 && remaining > 0) {
+    remaining -= session.output[--first].length;
+  }
+  const chunks = session.output.slice(first);
+  if (remaining < 0) chunks[0] = chunks[0].slice(-remaining);
+  return chunks.join("");
 }

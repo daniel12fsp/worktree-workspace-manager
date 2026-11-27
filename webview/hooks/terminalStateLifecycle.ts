@@ -52,14 +52,14 @@ function drainWrites(
   }
 
   let completed = false;
-  const complete = () => {
+  const complete = (success = true) => {
     if (completed) return;
     completed = true;
     session.outputOffset = operation.outputOffset;
     session.snapshotDirty = true;
     if (operation.kind === "restore") session.forwardingInput = true;
     session.writing = false;
-    operation.onComplete?.();
+    operation.onComplete?.(success);
     onWriteComplete(operation.kind === "restore");
     drainWrites(session, onWriteComplete);
   };
@@ -70,6 +70,6 @@ function drainWrites(
     else session.term.write(operation.data, complete);
   } catch (error) {
     console.error("Failed to write terminal data:", error);
-    complete();
+    complete(false);
   }
 }

@@ -1637,6 +1637,46 @@ describe("App", () => {
     });
   });
 
+  it("reports reload only after all xterms complete replay", () => {
+    const vscode = createMockVsCode();
+    renderWithVsCode(twoSessionState("s1"), vscode);
+    expect(vscode.postMessage).toHaveBeenCalledWith({ type: "ready" });
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => frames.push(callback));
+    const measure = vi
+      .spyOn(performance, "measure")
+      .mockReturnValue(undefined as never);
+    try {
+      act(() => {
+        for (const data of [
+          { type: "replayProfileStart", sessionCount: 2 },
+          { type: "replay", id: "s1", data: "first" },
+          { type: "replay", id: "s2", data: "second" },
+        ]) {
+          window.dispatchEvent(new MessageEvent("message", { data }));
+        }
+      });
+      const [first, second] = vi.mocked(Terminal).mock.results;
+      act(() => vi.mocked(second.value.write).mock.calls[0]?.[1]?.());
+      expect(frames).toHaveLength(0);
+      act(() => vi.mocked(first.value.write).mock.calls[0]?.[1]?.());
+      act(() => frames.shift()?.(0));
+      const result = expect.objectContaining({
+        type: "replayProfileResult",
+        sessionCount: 2,
+        failedSessions: 0,
+      });
+      expect(vscode.postMessage).not.toHaveBeenCalledWith(result);
+      act(() => frames.shift()?.(0));
+      expect(vscode.postMessage).toHaveBeenCalledWith(result);
+    } finally {
+      raf.mockRestore();
+      measure.mockRestore();
+    }
+  });
+
   it("replays raw session output without synthetic mode overrides", async () => {
     const state: AppState = {
       repos: [

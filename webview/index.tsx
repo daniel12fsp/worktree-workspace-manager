@@ -12,7 +12,17 @@ declare global {
   }
 }
 
-const vscode = acquireVsCodeApi();
+const api = acquireVsCodeApi();
+const reloadId = document.documentElement.dataset.reloadId;
+const vscode: VsCodeApi =
+  reloadId === undefined
+    ? api
+    : {
+        ...api,
+        postMessage: (message) => {
+          api.postMessage({ ...message, reloadId: Number(reloadId) });
+        },
+      };
 
 // Store reference for link provider callbacks
 window.WorktreeTerminals = { vscodeApi: vscode };
@@ -60,6 +70,3 @@ if (container) {
     </VsCodeContext.Provider>,
   );
 }
-
-// Notify extension host that webview is ready
-vscode.postMessage({ type: "ready" });

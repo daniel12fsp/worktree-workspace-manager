@@ -142,7 +142,7 @@ export function useTerminal(
       data: string,
       delta = "",
       outputOffset = data.length + delta.length,
-      onComplete?: () => void,
+      onComplete?: (success: boolean) => void,
     ) => {
       const operation: TerminalWriteOperation = {
         kind: "restore",

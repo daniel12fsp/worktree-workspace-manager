@@ -30,6 +30,7 @@ import {
   stripEveryTerminalSequence,
 } from "../terminalControl";
 import { appendOutputChunk } from "../terminalOutput";
+import { log } from "../logger";
 
 const mockPtyOnData = vi.fn(() => ({ dispose: vi.fn() }));
 const mockPtyOnExit = vi.fn(() => ({ dispose: vi.fn() }));
@@ -168,6 +169,17 @@ describe("outputPreview", () => {
     expect(outputPreview(output)).toBe("world");
   });
 
+  it("caps long preview lines and preserves CRLF, tabs and Unicode across chunks", () => {
+    expect(outputPreview(["old\r", "\n\x00new", "\t中😀\x7f\r", "\n "])).toBe(
+      "new\t中😀",
+    );
+    const prefix = "x".repeat(139);
+    expect(outputPreview([prefix, "😀discarded\n"])).toBe(`${prefix}\ud83d`);
+    expect(outputPreview([" \t".repeat(70), "hidden beyond the cap\n"])).toBe(
+      "",
+    );
+  });
+
   it("compacts large histories while preserving recent output", () => {
     const session = {
       output: [],
@@ -178,9 +190,7 @@ describe("outputPreview", () => {
       preview: "",
       previewLineRemainder: "",
       previewPendingCarriageReturn: false,
-      previewSanitizer: new TerminalControlSanitizer(
-        stripEveryTerminalSequence,
-      ),
+      previewSanitizer: TerminalControlSanitizer.forPreview(),
     } as unknown as EmbeddedSession;
 
     for (let index = 0; index < 250; index += 1) {
@@ -1256,6 +1266,96 @@ describe("EmbeddedTerminalViewProvider", () => {
     );
   });
 
+  it("profiles a fresh webview document while the original PTY continues", async () => {
+    let receive!: (message: Record<string, unknown>) => Promise<void>;
+    let emit!: (data: string) => void;
+    mockPtyOnData.mockImplementation(((callback: typeof emit) => {
+      emit = callback;
+      return { dispose: vi.fn() };
+    }) as any);
+    const worktree = {
+      name: "feat-login",
+      path: "/tmp/feat-login",
+      branch: "main",
+      repo: { label: "project.git", fsPath: "/repos/project" },
+    } as any;
+    const postMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === "replay") emit(" during replay");
+      return true;
+    });
+    const webview = {
+      html: "",
+      onDidReceiveMessage: vi.fn((callback: typeof receive) => {
+        receive = callback;
+        return { dispose: vi.fn() };
+      }),
+      postMessage,
+      cspSource: "csp",
+      asWebviewUri: (uri: vscode.Uri) => uri,
+    };
+    provider.resolveWebviewView({ visible: true, webview } as any);
+    await receive({ type: "ready" });
+    await provider.openTerminal(worktree);
+    const id = (provider as any).activeSessionId;
+    emit("before");
+    (provider as any).flushTerminalOutput();
+    postMessage.mockClear();
+
+    provider.profileWebviewReload();
+    expect(webview.html).toContain('data-reload-id="1"');
+    emit(" reload");
+    await receive({ type: "ready" }); // Old document must not initialize replay.
+    expect(postMessage).not.toHaveBeenCalled();
+    await receive({ type: "ready", reloadId: 1 });
+    expect(postMessage.mock.calls.map(([message]) => message.type)).toEqual([
+      "state",
+      "replayProfileStart",
+      "replay",
+      "output",
+    ]);
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "replayProfileStart",
+      sessionCount: 1,
+    });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "replay",
+      id,
+      data: "before reload",
+      delta: "",
+      outputOffset: 13,
+    });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "output",
+      id,
+      data: " during replay",
+      outputOffset: 27,
+    });
+
+    await receive({ type: "outputRendered", id });
+    expect((provider as any).outputInFlightSessionId).toBe(id);
+    await receive({ type: "outputRendered", id, reloadId: 1 });
+    expect((provider as any).outputInFlightSessionId).toBeUndefined();
+    await receive({ type: "input", id, data: "j", reloadId: 1 });
+    expect(mockPtyWrite).toHaveBeenCalledWith("j");
+    expect(mockPtyKill).not.toHaveBeenCalled();
+
+    await receive({
+      type: "replayProfileResult",
+      reloadId: 1,
+      sessionCount: 1,
+      failedSessions: 0,
+      documentToParsedMs: 20,
+      documentToFrameMs: 40,
+    });
+    expect(log).toHaveBeenCalledWith("terminal webview reload profile", {
+      sessionCount: 1,
+      failedSessions: 0,
+      documentToParsedMs: 20,
+      documentToFrameMs: 40,
+      commandToFrameReportMs: expect.any(Number),
+    });
+  });
+
   it("restores a serialized terminal snapshot plus only its output delta", async () => {
     const onDataCallbacks: Array<(data: string) => void> = [];
     mockPtyOnData.mockImplementation(((cb: (data: string) => void) => {
@@ -1297,18 +1397,31 @@ describe("EmbeddedTerminalViewProvider", () => {
 
     session.state = "idle";
     await (provider as any).handleWebviewMessage(snapshot);
-    onDataCallbacks[0]?.("prompt");
-    mockWebview.postMessage.mockClear();
+    const prompt = "\x1b[32m🙂prompt";
+    const reset = "\x1b[0m";
+    onDataCallbacks[0]?.(prompt);
+    onDataCallbacks[0]?.(reset);
+    const endOffset = historicalVimModes.length + prompt.length + reset.length;
 
-    await (provider as any).postSessionReplays();
-
-    expect(mockWebview.postMessage).toHaveBeenCalledWith({
-      type: "replay",
-      id: sessionId,
-      data: "serialized mouseTrackingMode=none",
-      delta: "prompt",
-      outputOffset: historicalVimModes.length + "prompt".length,
-    });
+    for (const [outputOffset, delta] of [
+      [snapshot.outputOffset, prompt + reset], // Chunk boundary
+      [snapshot.outputOffset + "\x1b[32m🙂".length, "prompt" + reset], // Inside a chunk
+      [endOffset, ""],
+    ] as const) {
+      await (provider as any).handleWebviewMessage({
+        ...snapshot,
+        outputOffset,
+      });
+      mockWebview.postMessage.mockClear();
+      await (provider as any).postSessionReplays();
+      expect(mockWebview.postMessage).toHaveBeenCalledWith({
+        type: "replay",
+        id: sessionId,
+        data: snapshot.data,
+        delta,
+        outputOffset: endOffset,
+      });
+    }
   });
 
   it("reuses cached workspace state for terminal activity renders", async () => {

@@ -1,7 +1,4 @@
-import {
-  stripEveryTerminalSequence,
-  TerminalControlSanitizer,
-} from "./terminalControl";
+import { TerminalControlSanitizer } from "./terminalControl";
 import type {
   EmbeddedSession,
   OutputPreviewState,
@@ -51,7 +48,7 @@ function updateOutputPreviewState(
 }
 
 function buildOutputPreviewState(output: string[]): OutputPreviewState {
-  const sanitizer = new TerminalControlSanitizer(stripEveryTerminalSequence);
+  const sanitizer = TerminalControlSanitizer.forPreview();
   let preview = "";
   let lineRemainder = "";
   let pendingCarriageReturn = false;
@@ -85,32 +82,36 @@ function applyPreviewChunk(
   let lineRemainder = previousLineRemainder;
   let pendingCarriageReturn = previousPendingCarriageReturn;
 
-  for (const char of chunk) {
-    if (pendingCarriageReturn) {
+  const controls = /[\x00-\x08\x0a-\x1f\x7f]/g;
+  let start = 0;
+  for (;;) {
+    const match = controls.exec(chunk);
+    const end = match?.index ?? chunk.length;
+    if (end > start) {
       pendingCarriageReturn = false;
-      if (char === "\n") continue;
+      const available = MAX_PREVIEW_LINE_CHARS - lineRemainder.length;
+      if (available > 0) {
+        let cappedEnd = Math.min(end, start + available);
+        // Match code-point iteration when the final permitted character is
+        // a surrogate pair. finalizePreviewLine still caps the display text.
+        if (
+          cappedEnd < end &&
+          (chunk.codePointAt(cappedEnd - 1) ?? 0) > 0xffff
+        ) {
+          cappedEnd += 1;
+        }
+        lineRemainder += chunk.slice(start, cappedEnd);
+      }
     }
+    if (!match) break;
 
-    if (char === "\r") {
+    const control = match[0];
+    if (control === "\r" || (control === "\n" && !pendingCarriageReturn)) {
       preview = finalizePreviewLine(lineRemainder, preview);
       lineRemainder = "";
-      pendingCarriageReturn = true;
-      continue;
     }
-
-    if (char === "\n") {
-      preview = finalizePreviewLine(lineRemainder, preview);
-      lineRemainder = "";
-      continue;
-    }
-
-    if (char >= "\x00" && char <= "\x1f" && char !== "\t") {
-      continue;
-    }
-    if (char === "\x7f") continue;
-    if (lineRemainder.length < MAX_PREVIEW_LINE_CHARS) {
-      lineRemainder += char;
-    }
+    pendingCarriageReturn = control === "\r";
+    start = end + 1;
   }
 
   preview = finalizePreviewLine(lineRemainder, preview);

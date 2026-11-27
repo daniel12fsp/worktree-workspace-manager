@@ -34,7 +34,7 @@ export interface TerminalWriteOperation {
   readonly kind: "live" | "restore";
   readonly data: string;
   readonly outputOffset: number;
-  readonly onComplete?: () => void;
+  readonly onComplete?: (success: boolean) => void;
 }
 
 export interface WebviewTerminalSession {

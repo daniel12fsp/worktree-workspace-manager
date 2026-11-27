@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import type { AppState } from "../App";
 import { webviewProfileMark } from "../performance";
+import { startTerminalReplayProfile } from "./terminalReplayProfile";
 import type { useTerminal } from "./useTerminal";
 import type { useVsCode } from "./useVsCode";
 
@@ -18,6 +19,7 @@ interface WebviewMessage {
   data?: string;
   delta?: string;
   outputOffset?: number;
+  sessionCount?: number;
   path?: string;
 }
 
@@ -71,52 +73,45 @@ export function useAppEffects(options: AppEffectsOptions): void {
     terminalContainerRef,
   ]);
 
+  const replayProgress =
+    React.useRef<ReturnType<typeof startTerminalReplayProfile>>(undefined);
   React.useEffect(() => {
     const handler = (event: MessageEvent) => {
       const message = event.data as WebviewMessage;
       if (message.type === "focusTerminal") {
         terminalApi.focus();
       } else if (message.type === "state") {
-        setState((previous) => ({
-          repos: message.repos ?? [],
-          activeSessionId: message.activeSessionId,
-          activeOutput: activeOutputForMessage(previous, message),
-          hasWorkspace: Boolean(message.hasWorkspace),
-          home: message.home ?? "",
-          loadingWorktrees: previous.loadingWorktrees,
-          terminalsLayoutOrder: layoutOrder(message.terminalsLayoutOrder),
-          webviewRenderTelemetry: message.webviewRenderTelemetry,
-          profileMarkers: Boolean(message.profileMarkers),
-        }));
-      } else if (message.type === "replay" && message.id) {
-        const data = message.data ?? "";
-        const delta = message.delta ?? "";
-        terminalApi.replay(
-          message.id,
-          data,
-          delta,
-          message.outputOffset ?? data.length + delta.length,
+        setState((previous) => stateFromMessage(previous, message));
+      } else if (message.type === "replayProfileStart") {
+        replayProgress.current = startTerminalReplayProfile(
+          message.sessionCount ?? 0,
+          vscode,
         );
-      } else if (message.type === "output" && message.id) {
-        const data = message.data ?? "";
-        terminalApi.write(message.id, data, message.outputOffset, () => {
-          vscode.postMessage({ type: "outputRendered", id: message.id });
-        });
-      } else if (message.type === "clear" && message.id) {
-        terminalApi.clear(message.id);
       } else if (message.type === "loadingDone") {
         setState((previous) => {
           const next = new Set(previous.loadingWorktrees);
           if (message.path) next.delete(message.path);
           return { ...previous, loadingWorktrees: next };
         });
+      } else {
+        handleTerminalOutputMessage(
+          message,
+          terminalApi,
+          vscode,
+          replayProgress.current,
+        );
       }
     };
     window.addEventListener("message", handler);
     return () => {
       window.removeEventListener("message", handler);
     };
-  }, [state.activeSessionId, terminalApi, setState]);
+  }, [terminalApi, setState, vscode]);
+
+  React.useEffect(() => {
+    // The host can send state and replay immediately, so listen first.
+    vscode.postMessage({ type: "ready" });
+  }, [vscode]);
 
   const renderSummary = useMemo(
     () => ({
@@ -163,6 +158,58 @@ export function useAppEffects(options: AppEffectsOptions): void {
     vscode,
     renderTelemetryCountRef,
   ]);
+}
+
+function handleTerminalOutputMessage(
+  message: WebviewMessage,
+  terminalApi: AppEffectsOptions["terminalApi"],
+  vscode: AppEffectsOptions["vscode"],
+  profile?: ReturnType<typeof startTerminalReplayProfile>,
+): void {
+  const { id, outputOffset } = message;
+  if (!id) return;
+  switch (message.type) {
+    case "replay": {
+      const data = message.data ?? "";
+      const delta = message.delta ?? "";
+      terminalApi.replay(
+        id,
+        data,
+        delta,
+        outputOffset ?? data.length + delta.length,
+        profile &&
+          ((success) => {
+            profile(id, success);
+          }),
+      );
+      break;
+    }
+    case "output":
+      terminalApi.write(id, message.data ?? "", outputOffset, () => {
+        vscode.postMessage({ type: "outputRendered", id });
+      });
+      break;
+    case "clear":
+      terminalApi.clear(id);
+      break;
+  }
+}
+
+function stateFromMessage(
+  previous: AppState,
+  message: WebviewMessage,
+): AppState {
+  return {
+    repos: message.repos ?? [],
+    activeSessionId: message.activeSessionId,
+    activeOutput: activeOutputForMessage(previous, message),
+    hasWorkspace: Boolean(message.hasWorkspace),
+    home: message.home ?? "",
+    loadingWorktrees: previous.loadingWorktrees,
+    terminalsLayoutOrder: layoutOrder(message.terminalsLayoutOrder),
+    webviewRenderTelemetry: message.webviewRenderTelemetry,
+    profileMarkers: Boolean(message.profileMarkers),
+  };
 }
 
 function activeOutputForMessage(
