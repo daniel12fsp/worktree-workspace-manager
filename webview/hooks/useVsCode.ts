@@ -21,6 +21,12 @@ export function postMessage(api: VsCodeApi, message: Record<string, unknown>) {
 
 let closeCurrentContextMenu: (() => void) | undefined;
 
+function contextMenuOffset(anchor: number, size: number, viewport: number) {
+  const preferred =
+    anchor + size > viewport && anchor >= size ? anchor - size : anchor;
+  return Math.max(0, Math.min(preferred, viewport - size));
+}
+
 export function showContextMenu(
   event: React.MouseEvent,
   items: ContextMenuItem[],
@@ -32,11 +38,17 @@ export function showContextMenu(
 
   const menu = document.createElement("div");
   menu.className = "contextMenu";
-  menu.style.left = `${String(event.clientX)}px`;
-  menu.style.top = `${String(event.clientY)}px`;
+  const { clientX, clientY } = event;
+  const positionMenu = () => {
+    const { clientWidth, clientHeight } = document.documentElement;
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = `${String(contextMenuOffset(clientX, width, clientWidth))}px`;
+    menu.style.top = `${String(contextMenuOffset(clientY, height, clientHeight))}px`;
+  };
 
   const close = () => {
     menu.remove();
+    window.removeEventListener("resize", positionMenu);
     document.removeEventListener("click", handleOutsideMouse);
     document.removeEventListener("contextmenu", handleOutsideMouse);
     if (closeCurrentContextMenu === close) {
@@ -62,6 +74,8 @@ export function showContextMenu(
   }
 
   document.body.appendChild(menu);
+  positionMenu();
+  window.addEventListener("resize", positionMenu);
   closeCurrentContextMenu = close;
 
   setTimeout(() => {

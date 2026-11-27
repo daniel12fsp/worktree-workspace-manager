@@ -31,6 +31,9 @@ describe("showContextMenu", () => {
   });
 
   afterEach(() => {
+    vi.runOnlyPendingTimers();
+    document.body.click();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -53,6 +56,62 @@ describe("showContextMenu", () => {
     const menu = document.querySelector(".contextMenu");
     expect(menu).toBeTruthy();
     expect(menu?.querySelector("button")?.textContent).toBe("Action 1");
+  });
+
+  it.each([
+    { x: 20, y: 30, width: 180, height: 120, left: 20, top: 30 },
+    { x: 315, y: 195, width: 180, height: 120, left: 135, top: 75 },
+    { x: 160, y: 90, width: 180, height: 120, left: 140, top: 80 },
+    { x: 160, y: 90, width: 320, height: 200, left: 0, top: 0 },
+  ])(
+    "fits the popup at ($x, $y) inside the webview",
+    ({ x, y, width, height, left, top }) => {
+      vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+        320,
+      );
+      vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
+        200,
+      );
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, width, height),
+      );
+      const event = {
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        clientX: x,
+        clientY: y,
+      } as unknown as React.MouseEvent;
+      showContextMenu(event, [{ label: "Action", message: {} }], vi.fn());
+
+      const menu = document.querySelector<HTMLElement>(".contextMenu");
+      expect(menu?.style.left).toBe(`${String(left)}px`);
+      expect(menu?.style.top).toBe(`${String(top)}px`);
+    },
+  );
+
+  it("repositions the open popup when the webview shrinks", () => {
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+      400,
+    );
+    const viewportHeight = vi
+      .spyOn(document.documentElement, "clientHeight", "get")
+      .mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 180, 120),
+    );
+    const event = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      clientX: 20,
+      clientY: 150,
+    } as unknown as React.MouseEvent;
+    showContextMenu(event, [{ label: "Action", message: {} }], vi.fn());
+
+    const menu = document.querySelector<HTMLElement>(".contextMenu");
+    expect(menu?.style.top).toBe("150px");
+    viewportHeight.mockReturnValue(200);
+    window.dispatchEvent(new Event("resize"));
+    expect(menu?.style.top).toBe("30px");
   });
 
   it("calls onAction when button is clicked", () => {
