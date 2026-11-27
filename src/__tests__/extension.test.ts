@@ -85,6 +85,16 @@ describe("terminal keyboard commands", () => {
   });
 });
 
+it("registers the reset command", async () => {
+  const vscode = await import("vscode");
+  vi.mocked(vscode.commands.registerCommand).mockClear();
+  activate({ subscriptions: [] } as any);
+  expect(vscode.commands.registerCommand).toHaveBeenCalledWith(
+    "worktreeManager.resetWorktreeExcludes",
+    expect.any(Function),
+  );
+});
+
 describe("shellQuote", () => {
   it("wraps in single quotes", () => {
     expect(shellQuote("hello")).toBe("'hello'");
@@ -344,6 +354,10 @@ describe("menuItems", () => {
     expect(labels).toContain("Fetch");
     expect(labels).toContain("Prune Stale");
     expect(labels).toContain("Refresh");
+    expect(items).toContainEqual({
+      label: "Reset Worktree Excludes…",
+      command: "worktreeManager.resetWorktreeExcludes",
+    });
     expect(labels).toContain("Open Workspace File…");
   });
 });

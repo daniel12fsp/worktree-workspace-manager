@@ -14,10 +14,10 @@ import {
   repoKey,
 } from "./workspaceFileFormat";
 import {
+  applyWorktreeExcludes,
   ensureBareHidden,
-  getSelectedWorktreesFromExcludeConfiguration,
+  getWorktreeSelection,
   hasWorkspaceFile,
-  updateExcludeConfiguration,
 } from "./workspaceExcludes";
 import { updateWorkspaceFolderVisibility } from "./workspaceFolderVisibility";
 
@@ -84,10 +84,7 @@ export async function checkWorktreeInLiveWorkspace(
     selected: [...selected],
   });
 
-  await Promise.all([
-    updateExcludeConfiguration("files.exclude", all, selected),
-    updateExcludeConfiguration("search.exclude", all, selected),
-  ]);
+  await applyWorktreeExcludes(all, selected);
 
   const workspaceRootPaths = await updateWorkspaceFolderVisibility(
     all,
@@ -159,8 +156,8 @@ export async function checkWorktreeInWorkspaceFile(
 
 export async function getCheckedWorktreePaths(): Promise<Set<string>> {
   const all = await listAllWorktrees();
-  const selectedFromExclude = getSelectedWorktreesFromExcludeConfiguration(all);
-  if (selectedFromExclude) return selectedFromExclude;
+  const selected = getWorktreeSelection(all);
+  if (selected) return selected;
 
   const folders = vscode.workspace.workspaceFolders;
   if (folders)
@@ -177,9 +174,6 @@ export async function getCheckedWorktreePaths(): Promise<Set<string>> {
     return new Set();
   }
 }
-
-// Excludes are written only at Workspace scope, so they land in the open
-// .code-workspace file instead of nested per-repo .vscode/settings.json files.
 
 export {
   buildManagedBlock,

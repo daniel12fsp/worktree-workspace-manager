@@ -41,6 +41,7 @@
     "onView:worktreeManager.terminals",
     "onView:worktreeManager.worktrees",
     "onCommand:worktreeManager.refresh",
+    "onCommand:worktreeManager.resetWorktreeExcludes",
     "onCommand:worktreeManager.showMenu",
     "onCommand:worktreeManager.cloneBareRepository",
     "onCommand:worktreeManager.addExistingBareRepository",
@@ -143,6 +144,15 @@
           "default": false,
           "description": "Enable performance.mark/performance.measure instrumentation and profile duration logs for Worktree Manager hot paths."
         },
+        "worktreeManager.activeWorktreePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "description": "Absolute paths of the active worktrees. Managed by Worktree Manager."
+        },
         "worktreeManager.colors": {
           "type": "object",
           "default": {},
@@ -203,6 +213,11 @@
       {
         "command": "worktreeManager.showMenu",
         "title": "Worktree Manager: Show Menu"
+      },
+      {
+        "command": "worktreeManager.resetWorktreeExcludes",
+        "title": "Reset Worktree Excludes",
+        "category": "Worktree Manager"
       },
       {
         "command": "worktreeManager.cloneBareRepository",

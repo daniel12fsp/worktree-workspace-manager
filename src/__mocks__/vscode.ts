@@ -136,6 +136,7 @@ export class TabInputTerminal {
 }
 
 const configStore = new Map<string, unknown>();
+const folderConfigStore = new Map<string, Map<string, unknown>>();
 const disposable = (): { dispose(): void } => ({ dispose: () => undefined });
 const asyncUndefined = (): Promise<undefined> => Promise.resolve(undefined);
 
@@ -143,14 +144,34 @@ export const workspace = {
   workspaceFile: null as MockUri | null,
   workspaceFolders: null as
     { uri: MockUri; name: string; index: number }[] | null,
-  getConfiguration: vi.fn((section?: string) => ({
-    get: (key: string, defaultValue?: unknown): unknown =>
-      configStore.get(section ? `${section}.${key}` : key) ?? defaultValue,
-    update: (key: string, value: unknown): Promise<void> => {
-      configStore.set(section ? `${section}.${key}` : key, value);
-      return Promise.resolve();
-    },
-  })),
+  getConfiguration: vi.fn((section?: string, scope?: MockUri | null) => {
+    const qualifiedKey = (key: string) => (section ? `${section}.${key}` : key);
+    const scopedStore = () => scope && folderConfigStore.get(scope.fsPath);
+    return {
+      get: (key: string, defaultValue?: unknown): unknown =>
+        scopedStore()?.get(qualifiedKey(key)) ??
+        configStore.get(qualifiedKey(key)) ??
+        defaultValue,
+      inspect: (key: string) => ({
+        workspaceValue: configStore.get(qualifiedKey(key)),
+        workspaceFolderValue: scopedStore()?.get(qualifiedKey(key)),
+      }),
+      update: (
+        key: string,
+        value: unknown,
+        target?: ConfigurationTarget,
+      ): Promise<void> => {
+        let store = configStore;
+        if (target === ConfigurationTarget.WorkspaceFolder && scope) {
+          store = scopedStore() ?? new Map<string, unknown>();
+          folderConfigStore.set(scope.fsPath, store);
+        }
+        if (value === undefined) store.delete(qualifiedKey(key));
+        else store.set(qualifiedKey(key), value);
+        return Promise.resolve();
+      },
+    };
+  }),
   onDidChangeConfiguration: vi.fn(disposable),
   onDidChangeWorkspaceFolders: vi.fn(disposable),
   updateWorkspaceFolders: vi.fn(() => true),
@@ -210,6 +231,7 @@ export const env = {
 export const Uri = MockUri;
 export function __resetConfig(): void {
   configStore.clear();
+  folderConfigStore.clear();
 }
 export function __setConfig(key: string, value: unknown): void {
   configStore.set(key, value);

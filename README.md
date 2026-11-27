@@ -171,7 +171,8 @@ the terminal history even though each update clears and redraws the viewport.
 
 ## Notes
 
-- A `.code-workspace` file is recommended so focus mode can update workspace excludes.
+- A `.code-workspace` file is recommended for focus mode. The active selection is saved in that file. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
+- Use **Worktree Manager: Reset Worktree Excludes** from the Command Palette or **Reset Worktree Excludes…** from the Worktree Manager menu to clear focus exclusions and the saved selection without changing workspace folders or unrelated exclusions.
 - Git remains the source of truth; the extension does not maintain a separate worktree database.
 - This extension is designed for bare-repo + worktree workflows, not normal single-folder repos.
 

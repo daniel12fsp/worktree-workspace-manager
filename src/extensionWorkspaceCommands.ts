@@ -282,6 +282,10 @@ export function menuItems(
     { label: "Prune Stale", command: "worktreeManager.pruneStale" },
     { label: "Refresh", command: "worktreeManager.refresh" },
     {
+      label: "Reset Worktree Excludes…",
+      command: "worktreeManager.resetWorktreeExcludes",
+    },
+    {
       label: "Open Workspace File…",
       command: "worktreeManager.configureRepositories",
     },

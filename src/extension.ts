@@ -31,6 +31,7 @@ import {
   menuItems,
 } from "./extensionWorkspaceCommands";
 import { hideBareRepositoryFolders } from "./workspaceFile";
+import { resetWorktreeExcludes } from "./resetWorktreeExcludes";
 
 export function activate(context: vscode.ExtensionContext): void {
   profileMark("extension.activate");
@@ -120,7 +121,8 @@ export function activate(context: vscode.ExtensionContext): void {
         refreshTerminalsUnlessSuppressed();
       } else if (
         event.affectsConfiguration("files.exclude") ||
-        event.affectsConfiguration("search.exclude")
+        event.affectsConfiguration("search.exclude") ||
+        event.affectsConfiguration("worktreeManager.activeWorktreePaths")
       ) {
         refreshAll();
         terminalProvider.refresh();
@@ -131,6 +133,14 @@ export function activate(context: vscode.ExtensionContext): void {
       refreshTerminalsUnlessSuppressed();
     }),
     vscode.commands.registerCommand("worktreeManager.refresh", refreshAll),
+    vscode.commands.registerCommand(
+      "worktreeManager.resetWorktreeExcludes",
+      async () => {
+        if (!(await resetWorktreeExcludes())) return;
+        refreshAll();
+        terminalProvider.refresh();
+      },
+    ),
     vscode.commands.registerCommand(
       "worktreeManager.profileTerminalReload",
       () => {

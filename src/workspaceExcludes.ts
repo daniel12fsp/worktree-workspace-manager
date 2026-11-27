@@ -3,72 +3,198 @@ import * as vscode from "vscode";
 import { type BareRepository, type Worktree } from "./model";
 import { normalizePath, toAbsolutePath } from "./workspaceFileFormat";
 
-export function getSelectedWorktreesFromExcludeConfiguration(
+const sections = ["files.exclude", "search.exclude"] as const;
+type ExcludeSection = (typeof sections)[number];
+type Excludes = Record<string, boolean | { when: string }>;
+const selectionSetting = "worktreeManager.activeWorktreePaths";
+const bareExcludes = {
+  ".bare": true,
+  ".bare/**": true,
+  "**/.bare": true,
+  "**/.bare/**": true,
+};
+
+function readSelection(): string[] | undefined {
+  const value = vscode.workspace
+    .getConfiguration(undefined, null)
+    .inspect<unknown>(selectionSetting)?.workspaceValue;
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : undefined;
+}
+
+async function writeSelection(selected: Set<string>): Promise<void> {
+  const previous = readSelection();
+  if (
+    previous?.length === selected.size &&
+    previous.every((p) => selected.has(p))
+  ) {
+    return;
+  }
+  await vscode.workspace
+    .getConfiguration(undefined, null)
+    .update(
+      selectionSetting,
+      [...selected].sort(),
+      vscode.ConfigurationTarget.Workspace,
+    );
+}
+
+export function getWorktreeSelection(
   all: Map<BareRepository, Worktree[]>,
 ): Set<string> | undefined {
-  const filesExclude = getWorkspaceExclude("files.exclude");
-  const searchExclude = getWorkspaceExclude("search.exclude");
+  const saved = readSelection();
+  if (saved) return new Set(saved.map(normalizePath));
+
+  const excludes = sections.map(getWorkspaceExclude);
   const selected = new Set<string>();
   let hasManagedExclude = false;
-
-  for (const [, worktrees] of all) {
+  for (const worktrees of all.values()) {
     for (const worktree of worktrees) {
-      const values = excludePatterns(worktree).flatMap((pattern) => [
-        filesExclude[pattern],
-        searchExclude[pattern],
-      ]);
-      if (values.some((value) => typeof value === "boolean"))
-        hasManagedExclude = true;
-      if (values.some((value) => !value))
-        selected.add(normalizePath(worktree.path));
+      const values = excludes.map((exclude) =>
+        legacyExcludeValue(exclude, worktree),
+      );
+      if (values.some((value) => value !== undefined)) hasManagedExclude = true;
+      if (values.includes(false)) selected.add(normalizePath(worktree.path));
     }
   }
-
   return hasManagedExclude ? selected : undefined;
 }
 
-export async function ensureBareHidden(
-  section: "search.exclude" | "files.exclude",
-): Promise<void> {
+export async function ensureBareHidden(section: ExcludeSection): Promise<void> {
   const current = getWorkspaceExclude(section);
-  const next: Record<string, boolean> = {
+  await writeWorkspaceExclude(section, current, {
     ...current,
-    ".bare": true,
-    ".bare/**": true,
-    "**/.bare": true,
-    "**/.bare/**": true,
-  };
-  if (excludeObjectsEqual(current, next)) return;
-  await writeWorkspaceExclude(section, next);
+    ...bareExcludes,
+  });
 }
 
-export async function updateExcludeConfiguration(
-  section: "search.exclude" | "files.exclude",
+export async function applyWorktreeExcludes(
   all: Map<BareRepository, Worktree[]>,
   selected: Set<string>,
 ): Promise<void> {
-  const current = getWorkspaceExclude(section);
-  const next: Record<string, boolean> = {
-    ...current,
-    ".bare": true,
-    ".bare/**": true,
-    "**/.bare": true,
-    "**/.bare/**": true,
-  };
+  if (!hasWorkspaceFile()) return;
+  const worktrees = [...all.values()].flat();
 
-  for (const [, worktrees] of all) {
-    for (const worktree of worktrees) {
-      const visible = selected.has(normalizePath(worktree.path));
-      for (const pattern of excludePatterns(worktree)) {
-        next[pattern] = !visible;
-      }
-    }
-  }
-
-  if (excludeObjectsEqual(current, next)) return;
-  await writeWorkspaceExclude(section, next);
+  await Promise.all(
+    sections.map(async (section) => {
+      await updateFolderExcludes(
+        section,
+        worktrees,
+        (worktree) => !selected.has(normalizePath(worktree.path)),
+      );
+      await clearLegacyWorkspaceExcludes(section, worktrees);
+    }),
+  );
+  await writeSelection(selected);
 }
 
+export async function resetWorktreeExclusionSettings(
+  all: Map<BareRepository, Worktree[]>,
+): Promise<void> {
+  if (!hasWorkspaceFile()) return;
+  const worktrees = [...all.values()].flat();
+  const saved = readSelection();
+  const selected = new Set(saved?.map(normalizePath));
+  // The legacy writer never wrote scoped rules. Only clean up scoped paths
+  // that could have been hidden by the last saved focus selection.
+  const hidden = saved
+    ? worktrees.filter(
+        (worktree) => !selected.has(normalizePath(worktree.path)),
+      )
+    : [];
+  await Promise.all(
+    sections.map(async (section) => {
+      await updateFolderExcludes(section, hidden, () => false);
+      await clearLegacyWorkspaceExcludes(section, worktrees);
+    }),
+  );
+  if (saved) {
+    await vscode.workspace
+      .getConfiguration(undefined, null)
+      .update(
+        selectionSetting,
+        undefined,
+        vscode.ConfigurationTarget.Workspace,
+      );
+  }
+}
+
+function legacyExcludeValue(
+  exclude: Excludes,
+  worktree: Worktree,
+): boolean | undefined {
+  const absolute = toAbsolutePath(worktree.path);
+  const value = exclude[absolute];
+  // The old generator always wrote the absolute pair along with its aliases.
+  return typeof value === "boolean" && exclude[`${absolute}/**`] === value
+    ? value
+    : undefined;
+}
+
+async function clearLegacyWorkspaceExcludes(
+  section: ExcludeSection,
+  worktrees: Worktree[],
+): Promise<void> {
+  const current = getWorkspaceExclude(section);
+  const next = new Map(Object.entries(current));
+  for (const worktree of worktrees) {
+    const value = legacyExcludeValue(current, worktree);
+    if (value === undefined) continue;
+    for (const pattern of excludePatterns(worktree)) {
+      if (current[pattern] === value) next.delete(pattern);
+    }
+  }
+  await writeWorkspaceExclude(section, current, {
+    ...Object.fromEntries(next),
+    ...bareExcludes,
+  });
+}
+
+async function updateFolderExcludes(
+  section: ExcludeSection,
+  worktrees: Worktree[],
+  isHidden: (worktree: Worktree) => boolean,
+): Promise<void> {
+  if (!worktrees.length) return;
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    const configuration = vscode.workspace.getConfiguration(
+      undefined,
+      folder.uri,
+    );
+    const current =
+      configuration.inspect<Excludes>(section)?.workspaceFolderValue ?? {};
+    const next = new Map(Object.entries(current));
+    for (const worktree of worktrees) {
+      const relative = relativeChildPath(folder.uri.fsPath, worktree.path);
+      if (relative === undefined) continue;
+      setFolderExclude(next, relative, isHidden(worktree));
+    }
+    const updated = Object.fromEntries(next);
+    if (!excludeObjectsEqual(current, updated)) {
+      await configuration.update(
+        section,
+        next.size ? updated : undefined,
+        vscode.ConfigurationTarget.WorkspaceFolder,
+      );
+    }
+  }
+}
+
+function setFolderExclude(
+  next: Map<string, Excludes[string]>,
+  relative: string,
+  hidden: boolean,
+): void {
+  const pattern = relative.replace(
+    /[[\]{}*?,]/g,
+    (character) => `[${character}]`,
+  );
+  if (hidden) next.set(pattern, true);
+  else if (next.get(pattern) === true) next.delete(pattern);
+}
+
+// Legacy patterns used only to read and clean up existing workspace settings.
 export function excludePatterns(worktree: Worktree): string[] {
   return unique([
     `${worktree.repo.label}/${worktree.name}`,
@@ -85,34 +211,45 @@ export async function removeWorktreeExcludePatterns(
   worktree: Worktree,
 ): Promise<void> {
   if (!hasWorkspaceFile()) return;
-  const patternSet = new Set(excludePatterns(worktree));
+  const worktreePath = normalizePath(worktree.path);
+  const previous = readSelection();
+  const patternSet = new Set(previous ? [] : excludePatterns(worktree));
+  await Promise.all(
+    sections.map(async (section) => {
+      await updateFolderExcludes(section, [worktree], () => false);
+      if (previous) return;
+      const current = getWorkspaceExclude(section);
+      const next = Object.fromEntries(
+        Object.entries(current).filter(([key]) => !patternSet.has(key)),
+      );
+      await writeWorkspaceExclude(section, current, next);
+    }),
+  );
+  if (previous)
+    await writeSelection(
+      new Set(previous.filter((p) => normalizePath(p) !== worktreePath)),
+    );
+}
 
-  const clean = async (
-    section: "files.exclude" | "search.exclude",
-  ): Promise<void> => {
-    const current = getWorkspaceExclude(section);
-    const next: Record<string, boolean> = {};
-    for (const [key, value] of Object.entries(current)) {
-      if (!patternSet.has(key)) next[key] = value;
-    }
-    if (!excludeObjectsEqual(current, next)) {
-      await writeWorkspaceExclude(section, next);
-    }
-  };
-
-  await Promise.all([clean("files.exclude"), clean("search.exclude")]);
+function relativeChildPath(root: string, child: string): string | undefined {
+  const relative = path.relative(toAbsolutePath(root), toAbsolutePath(child));
+  if (
+    !relative ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return undefined;
+  }
+  return relative.split(path.sep).join("/");
 }
 
 export function pathExcludePatterns(fsPath: string): string[] {
   const absolute = toAbsolutePath(fsPath);
   const patterns = [absolute, `${absolute}/**`];
-
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    const root = toAbsolutePath(folder.uri.fsPath);
-    const relative = path.relative(root, absolute);
-    if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
-      continue;
-    const glob = relative.split(path.sep).join("/");
+    const glob = relativeChildPath(folder.uri.fsPath, absolute);
+    if (glob === undefined) continue;
     patterns.push(
       glob,
       `${glob}/**`,
@@ -122,27 +259,26 @@ export function pathExcludePatterns(fsPath: string): string[] {
       `${folder.name}/${glob}/**`,
     );
   }
-
   return patterns;
 }
 
-export function getWorkspaceExclude(
-  section: "search.exclude" | "files.exclude",
-): Record<string, boolean> {
-  const value = vscode.workspace
-    .getConfiguration(undefined, null)
-    .get<Record<string, boolean>>(section, {});
-  return value;
+function getWorkspaceExclude(section: ExcludeSection): Excludes {
+  return (
+    vscode.workspace
+      .getConfiguration(undefined, null)
+      .inspect<Excludes>(section)?.workspaceValue ?? {}
+  );
 }
 
-export async function writeWorkspaceExclude(
-  section: "search.exclude" | "files.exclude",
-  value: Record<string, boolean>,
+async function writeWorkspaceExclude(
+  section: ExcludeSection,
+  current: Excludes,
+  next: Excludes,
 ): Promise<void> {
-  if (!hasWorkspaceFile()) return;
+  if (!hasWorkspaceFile() || excludeObjectsEqual(current, next)) return;
   await vscode.workspace
     .getConfiguration(undefined, null)
-    .update(section, value, vscode.ConfigurationTarget.Workspace);
+    .update(section, next, vscode.ConfigurationTarget.Workspace);
 }
 
 export function hasWorkspaceFile(): boolean {
@@ -153,10 +289,7 @@ export function unique<T>(values: T[]): T[] {
   return [...new Set(values)];
 }
 
-export function excludeObjectsEqual(
-  a: Record<string, boolean>,
-  b: Record<string, boolean>,
-): boolean {
+export function excludeObjectsEqual(a: Excludes, b: Excludes): boolean {
   const ak = Object.keys(a);
   const bk = Object.keys(b);
   if (ak.length !== bk.length) return false;
