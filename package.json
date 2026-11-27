@@ -66,6 +66,8 @@
   "main": "./out/extension.js",
   "scripts": {
     "vscode:prepublish": "npm run compile",
+    "release:patch": "npm version patch --git-tag-version",
+    "release:minor": "npm version minor --git-tag-version",
     "build": "npm run compile",
     "clean": "node -e \"const fs=require('fs'); for (const p of ['out','media/dist']) fs.rmSync(p,{recursive:true,force:true});\"",
     "compile": "npm run clean && tsc -p ./ && npm run webview:build",

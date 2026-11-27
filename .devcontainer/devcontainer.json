@@ -2,7 +2,7 @@
   "name": "Pi Agent Devcontainer",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
     "features": {
-    "ghcr.io/devcontainers/features/node:1": {
+    "ghcr.io/devcontainers/features/node:2.1.2": {
       "version": "22.19"
     }
   },
@@ -11,5 +11,6 @@
   "postCreateCommand": "node -v && npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest && pi --version",
   "mounts": [
     "source=/home/pereira/.local/share/pi-agent/home/.pi/agent,target=/home/node/.pi/agent,type=bind"
-  ]
+  ],
+  "runArgs": ["--userns=keep-id"]
 }
