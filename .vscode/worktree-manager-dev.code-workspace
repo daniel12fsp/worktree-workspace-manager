@@ -1,7 +1,8 @@
 {
   "folders": [
-    { "name": "fe-project.git", "path": ".dev-fixtures/fe-project.git" },
-    { "name": "be-project.git", "path": ".dev-fixtures/be-project.git" },
+    { "name": "fe-project", "path": ".dev-fixtures/fe-project" },
+    { "name": "be-project", "path": ".dev-fixtures/be-project" },
+    { "name": "main", "path": ".dev-fixtures/main" },
     { "name": "test", "path": ".dev-fixtures/test" },
   ],
   "settings": {
@@ -10,10 +11,10 @@
     "worktreeManager.profileMarkers": true,
     "worktreeManager.webviewRenderTelemetry": "sampled",
     "worktreeManager.colors": {
-      "fe-project.git/fe-1": { "color": "#008080" },
-      "fe-project.git/fe-2": { "color": "#fabebe" },
-      "be-project.git/be-1": { "color": "#b15928" },
-      "be-project.git/be-2": { "color": "#8dd3c7" },
+      "fe-project/fe-1": { "color": "#008080" },
+      "fe-project/fe-2": { "color": "#fabebe" },
+      "be-project/be-1": { "color": "#b15928" },
+      "be-project/be-2": { "color": "#8dd3c7" },
     },
   },
 }

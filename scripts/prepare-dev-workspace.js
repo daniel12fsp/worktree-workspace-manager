@@ -4,6 +4,7 @@ const path = require("node:path");
 
 const vscodeDir = path.resolve(__dirname, "../.vscode");
 const fixtures = path.join(vscodeDir, ".dev-fixtures");
+const seeds = path.join(__dirname, "dev-fixtures");
 const fixtureIdentity = {
   ...process.env,
   GIT_AUTHOR_NAME: "Worktree Manager Fixture",
@@ -14,17 +15,22 @@ const fixtureIdentity = {
   GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
 };
 
-function git(args, input) {
-  return execFileSync("git", args, {
-    input,
+function git(args) {
+  return execFileSync("git", ["-c", "commit.gpgSign=false", ...args], {
     encoding: "utf8",
     env: fixtureIdentity,
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 }
 
-function prepareRepository(project, prefix) {
-  const repo = path.join(fixtures, `${project}.git`);
+function commitSeed(inRepo) {
+  const tree = inRepo(["write-tree"]);
+  const commit = inRepo(["commit-tree", tree, "-m", "Initial fixture commit"]);
+  inRepo(["update-ref", "refs/heads/main", commit]);
+}
+
+function prepareBareRepository(project, prefix) {
+  const repo = path.join(fixtures, project);
   const gitDir = path.join(repo, ".bare");
   if (fs.existsSync(gitDir)) return;
   if (fs.existsSync(repo)) {
@@ -36,18 +42,20 @@ function prepareRepository(project, prefix) {
 
   try {
     git(["init", "--bare", "--template=", "--initial-branch=main", gitDir]);
-    const inRepo = (args, input) =>
-      git([`--git-dir=${gitDir}`, ...args], input);
-    const tree = inRepo(["mktree"], "");
-    const commit = inRepo([
-      "-c",
-      "commit.gpgSign=false",
-      "commit-tree",
-      tree,
-      "-m",
-      "Initial fixture commit",
+    const inRepo = (args) => git([`--git-dir=${gitDir}`, ...args]);
+    const seed = path.join(seeds, project);
+    git([
+      "-C",
+      seed,
+      `--git-dir=${gitDir}`,
+      "--work-tree=.",
+      "add",
+      "-f",
+      "--",
+      ".",
     ]);
-    inRepo(["update-ref", "refs/heads/main", commit]);
+    commitSeed(inRepo);
+    fs.unlinkSync(path.join(gitDir, "index"));
     for (const branch of [`${prefix}-1`, `${prefix}-2`]) {
       inRepo([
         "worktree",
@@ -64,9 +72,34 @@ function prepareRepository(project, prefix) {
   }
 }
 
+function prepareMainRepository() {
+  const repo = path.join(fixtures, "main");
+  const gitDir = path.join(repo, ".git");
+  if (fs.existsSync(repo)) {
+    if (!fs.existsSync(gitDir) || !fs.statSync(gitDir).isDirectory()) {
+      console.warn(
+        `Keeping existing fixture at ${repo}. Move it aside and relaunch to create a standalone Git checkout.`,
+      );
+    }
+    return;
+  }
+
+  try {
+    fs.cpSync(path.join(seeds, "main"), repo, { recursive: true });
+    const inRepo = (args) => git(["-C", repo, ...args]);
+    inRepo(["init", "--template=", "--initial-branch=main"]);
+    inRepo(["add", "-f", "--", "."]);
+    commitSeed(inRepo);
+  } catch (error) {
+    fs.rmSync(repo, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 fs.mkdirSync(path.join(fixtures, "test"), { recursive: true });
-prepareRepository("fe-project", "fe");
-prepareRepository("be-project", "be");
+prepareBareRepository("fe-project", "fe");
+prepareBareRepository("be-project", "be");
+prepareMainRepository();
 
 // The extension can update the workspace file. Keep that state out of Git.
 const workspace = path.join(vscodeDir, ".worktree-manager-dev.code-workspace");

@@ -178,9 +178,16 @@ the terminal history even though each update clears and redraws the viewport.
 
 ## Test the extension locally
 
-Open this repository folder in VS Code, run `npm ci`, then press **F5** with **Run Worktree Manager Extension** selected. VS Code creates two local bare Git repositories with two worktrees each, builds the extension, and opens the fixture workspace in an Extension Development Host. No external repositories are needed.
+Open this repository folder in VS Code, run `npm ci`, then press **F5** with **Run Worktree Manager Extension** selected. VS Code builds the extension and opens a local fixture workspace in an Extension Development Host. No external repositories are needed.
 
-To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the manual fixtures, close the Development Host and delete `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` before pressing **F5** again.
+Fixtures are generated under `.vscode/.dev-fixtures/`:
+
+- `be-project`: a bare repository with `be-1` and `be-2` worktrees. Run `node server.js` from either worktree and open `http://127.0.0.1:3000/`. Set `PORT=3001` for the second server if you want to run both at once.
+- `fe-project`: a bare repository with `fe-1` and `fe-2` worktrees. Open `index.html` from either worktree in a browser; no server is needed.
+- `main`: a standalone Git checkout on the `main` branch, with no bare repository.
+- `test`: an empty folder with no Git metadata.
+
+To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the fixtures or switch from an older fixture layout, close the Development Host and move `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` aside (or delete them if you do not need any local changes), then press **F5** again.
 
 ## License
 
