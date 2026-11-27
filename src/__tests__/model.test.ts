@@ -253,6 +253,32 @@ describe("parseWorktreePorcelain", () => {
     expect(result[1].name).toBe("wt2");
   });
 
+  it("reads colors once per parse without caching across scans", () => {
+    const output = "worktree /tmp/wt1\n\nworktree /tmp/wt2\n\n";
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    getConfiguration.mockClear();
+    try {
+      (vscode as any).__setConfig("worktreeManager.colors", {
+        "project.git/wt1": "#f00",
+        "project.git/wt2": { color: "invalid" },
+      });
+      expect(
+        parseWorktreePorcelain(output, repo).map(({ color }) => color),
+      ).toEqual(["#f00", colorForName("wt2")]);
+      expect(getConfiguration).toHaveBeenCalledTimes(1);
+      (vscode as any).__setConfig("worktreeManager.colors", {
+        "project.git/wt1": { color: "#0f0" },
+        "project.git/wt2": "#00f",
+      });
+      expect(
+        parseWorktreePorcelain(output, repo).map(({ color }) => color),
+      ).toEqual(["#0f0", "#00f"]);
+      expect(getConfiguration).toHaveBeenCalledTimes(2);
+    } finally {
+      (vscode as any).__resetConfig();
+    }
+  });
+
   it("skips bare worktrees", () => {
     const output = [
       "worktree /tmp/bare",

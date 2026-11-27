@@ -5,6 +5,33 @@ import type {
 
 const SNAPSHOT_OUTPUT_INTERVAL = 100_000;
 
+export function terminalCheckpoint(
+  sessions: ReadonlyMap<string, WebviewTerminalSession>,
+  pendingWrites: ReadonlyMap<string, readonly TerminalWriteOperation[]>,
+) {
+  let mountedTerminalHosts = 0;
+  let activeWrites = 0;
+  let queuedWrites = 0;
+  let queuedChars = 0;
+  const countQueue = (writes: readonly TerminalWriteOperation[]) => {
+    queuedWrites += writes.length;
+    for (const { data } of writes) queuedChars += data.length;
+  };
+  for (const session of sessions.values()) {
+    if (session.host.isConnected) mountedTerminalHosts += 1;
+    if (session.writing) activeWrites += 1;
+    countQueue(session.writes);
+  }
+  for (const writes of pendingWrites.values()) countQueue(writes);
+  return {
+    xtermSessions: sessions.size,
+    mountedTerminalHosts,
+    activeWrites,
+    queuedWrites,
+    queuedChars,
+  };
+}
+
 export function snapshotTerminalSession(
   session: WebviewTerminalSession,
   onSnapshot: (id: string, data: string, outputOffset: number) => void,

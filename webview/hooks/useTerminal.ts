@@ -15,6 +15,7 @@ import { createWebviewTerminalSession } from "./terminalSessionFactory";
 import {
   enqueueTerminalWrite,
   snapshotTerminalSession,
+  terminalCheckpoint,
 } from "./terminalStateLifecycle";
 
 export function useTerminal(
@@ -276,6 +277,8 @@ export function useTerminal(
       resize,
       runSearch,
       hasFocusRef,
+      profileCheckpoint: () =>
+        terminalCheckpoint(sessionsRef.current, pendingWritesRef.current),
     }),
     [focus, replay, write, clear, resize, runSearch],
   );

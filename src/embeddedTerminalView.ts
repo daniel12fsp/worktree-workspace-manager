@@ -129,6 +129,61 @@ export class EmbeddedTerminalViewProvider
     );
   }
 
+  async profileCheckpoint(): Promise<void> {
+    const view = this.view;
+    if (!view?.visible || !this.webviewReady) {
+      void vscode.window.showWarningMessage(
+        "Open Terminals by Worktree and wait until it is ready before taking a checkpoint.",
+      );
+      return;
+    }
+
+    const checkpointId = ++this.profileCheckpointSequence;
+    log("performance checkpoint host", {
+      checkpointId,
+      ...this.hostCheckpoint(),
+    });
+    const delivered = await view.webview.postMessage({
+      type: "profileCheckpoint",
+      checkpointId,
+    });
+    if (!delivered) {
+      logError("performance checkpoint did not reach webview", {
+        checkpointId,
+      });
+    }
+  }
+
+  private hostCheckpoint() {
+    let historyChars = 0;
+    let snapshotChars = 0;
+    for (const session of this.sessions.values()) {
+      historyChars += session.outputCharCount;
+      snapshotChars += session.terminalSnapshot?.data.length ?? 0;
+    }
+    let pendingChars = 0;
+    let maxSessionPendingChars = 0;
+    for (const { charCount } of this.pendingOutputBySession.values()) {
+      pendingChars += charCount;
+      maxSessionPendingChars = Math.max(maxSessionPendingChars, charCount);
+    }
+    const inFlight = this.outputInFlight;
+    return {
+      sessionCount: this.sessions.size,
+      historyChars,
+      snapshotChars,
+      pendingChars,
+      maxSessionPendingChars,
+      pausedSessions: this.outputPausedSessionIds.size,
+      inFlightChars: inFlight?.chars ?? 0,
+      ackAgeMs: inFlight
+        ? Math.round(performance.now() - inFlight.sentAt)
+        : null,
+      initialReplayPending: this.initialReplayPending,
+      renderPending: Boolean(this.renderSessionsPromise),
+    };
+  }
+
   profileWebviewReload(): void {
     if (!this.view?.visible || !this.webviewTerminalStateInitialized) {
       void vscode.window.showWarningMessage(

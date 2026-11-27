@@ -296,6 +296,14 @@
         "title": "Terminals by Worktree: Profile Webview Reload"
       },
       {
+        "command": "worktreeManager.profileCheckpoint",
+        "title": "Terminals by Worktree: Capture Performance Checkpoint"
+      },
+      {
+        "command": "worktreeManager.profileTopologyRefresh",
+        "title": "Terminals by Worktree: Profile Topology Refresh"
+      },
+      {
         "command": "worktreeManager.selectPreviousEmbeddedTerminal",
         "title": "Terminals by Worktree: Select Terminal Above"
       },

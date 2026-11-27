@@ -29,6 +29,7 @@ export function parseWorktreePorcelain(
   repo: BareRepository,
 ): Worktree[] {
   const result: Worktree[] = [];
+  let colors: WorktreeColors | undefined;
   let current:
     | {
         path?: string;
@@ -46,6 +47,8 @@ export function parseWorktreePorcelain(
       return;
     }
     const name = path.basename(current.path);
+    const colorKey = colorKeyForWorktree(repo, name);
+    colors ??= configuredColors();
     result.push({
       repo,
       path: current.path,
@@ -54,8 +57,8 @@ export function parseWorktreePorcelain(
       locked: current.locked,
       prunable: current.prunable,
       name,
-      color: colorForWorktree(repo, name),
-      colorKey: colorKeyForWorktree(repo, name),
+      color: configuredColorOrFallback(name, colors[colorKey]?.color),
+      colorKey,
     });
     current = undefined;
   };
@@ -131,6 +134,10 @@ export function colorKeyForWorktree(
 
 export function colorForWorktree(repo: BareRepository, name: string): string {
   const configured = configuredColors()[colorKeyForWorktree(repo, name)]?.color;
+  return configuredColorOrFallback(name, configured);
+}
+
+function configuredColorOrFallback(name: string, configured: unknown): string {
   return isValidHexColor(configured) ? configured : colorForName(name);
 }
 

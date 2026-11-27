@@ -12,8 +12,15 @@ import {
   numberOrUndefined,
 } from "./terminalEnvironment";
 
+function profileCount(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return value;
+  }
+}
+
 export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalActions {
   protected reloadProfileStartedAt: number | undefined;
+  protected profileCheckpointSequence = 0;
 
   protected webviewMessageHandlers(
     message: WebviewMessage,
@@ -45,6 +52,7 @@ export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalAc
         if (started === undefined) return;
         this.reloadProfileStartedAt = undefined;
         log("terminal webview reload profile", {
+          reloadId: this.webviewReloadId,
           sessionCount: Number(message.sessionCount) || 0,
           failedSessions: Number(message.failedSessions) || 0,
           documentToParsedMs: numberOrUndefined(message.documentToParsedMs),
@@ -52,6 +60,27 @@ export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalAc
           commandToFrameReportMs: Number(
             (performance.now() - started).toFixed(2),
           ),
+        });
+      },
+      profileCheckpointResult: () => {
+        const { checkpointId } = message;
+        if (
+          typeof checkpointId !== "number" ||
+          !Number.isSafeInteger(checkpointId) ||
+          checkpointId < 1 ||
+          checkpointId > this.profileCheckpointSequence
+        )
+          return;
+        log("performance checkpoint webview", {
+          checkpointId,
+          xtermSessions: profileCount(message.xtermSessions),
+          mountedTerminalHosts: profileCount(message.mountedTerminalHosts),
+          activeWrites: profileCount(message.activeWrites),
+          queuedWrites: profileCount(message.queuedWrites),
+          queuedChars: profileCount(message.queuedChars),
+          repoRows: profileCount(message.repoRows),
+          worktreeRows: profileCount(message.worktreeRows),
+          terminalRows: profileCount(message.terminalRows),
         });
       },
       webviewBootstrap: () => {

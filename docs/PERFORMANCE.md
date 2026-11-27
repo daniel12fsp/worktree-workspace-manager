@@ -29,6 +29,19 @@ The original snapshot path joined all retained history and then sliced it. On th
 
 This checkpoint is not a full-process peak or a reload latency measurement. The stub does not serialize or queue messages. Use the desktop procedures below to collect reload and input latencies across the real VS Code host and webview.
 
+## No-terminal host topology measurement
+
+The topology benchmark runs the compiled Git scan, workspace-state caching, and terminal-view state render against real Git fixtures. It invalidates both host caches before each cycle and asserts that exactly one state payload was posted with the expected repo/worktree counts and zero sessions. VS Code settings and `postMessage` are stubbed in-process; logging is suppressed and the receiver does not retain the payload. This does **not** measure VS Code indexing, messaging, DOM retention, or frame time.
+
+Linux x64, Node 22.19.0, Git 2.49.0. Timing medians over 30 cycles (three runs of ten after five warmup cycles). Separate heap runs sampled ten cycles after 30 warmup cycles; deltas are relative to the post-GC heap at the end of warmup.
+
+| Fixture (repos / worktrees, 0 sessions) | Median scan + state render, before → after | Final post-GC deltas across runs, before → after |
+| --- | ---: | ---: |
+| 2 / 20 | 9.9 → 9.8 ms | −1 to −1 → −1 to −1 KiB |
+| 10 / 1,000 | 548.4 → 61.8 ms | −6 to +3 → −11 to +37 KiB |
+
+A separate large-fixture CPU sample attributed about 6.1 s of self time to `configuredColors` across 15 refreshes. Each parsed worktree was normalizing the full workspace color map again. Reading it once per repository parse (with no cross-scan cache) reduced that sample to about 0.11 s. Row and session counts were unchanged. The large fixture's post-GC heap fluctuated in both builds but did not rise cycle over cycle; this was a CPU fix, not a retained-heap fix. No evidence here justifies coalescing or virtualizing rows. Desktop heap retainers and detached nodes remain unmeasured.
+
 ## Original measured baseline
 
 Linux x64, Node 22.19.0, Git 2.49.0. The benchmark runs the **compiled production output-history and preview code** in isolation with synthetic input. It does not measure node-pty, VS Code messaging, xterm, React, or Git scanning. Figures below are byte deltas from the warmed-up baseline after forced GC (MiB = 1,048,576 bytes). Two runs gave effectively the same retained heap.
@@ -54,6 +67,9 @@ node --expose-gc scripts/benchmark-terminal-replay.js > terminal-replay.jsonl
 node scripts/prepare-perf-workspace.js 2 10    # small control
 node scripts/prepare-perf-workspace.js 10 100  # large comparison
 node scripts/benchmark-terminal-pty.js /path/to/generated/repo-01/worktree-001
+node scripts/benchmark-workspace-topology.js /path/to/small.code-workspace 20
+node --expose-gc scripts/benchmark-workspace-topology.js /path/to/small.code-workspace 20
+# Repeat both topology commands with the large generated workspace and 1000.
 ```
 
 The workspace generator prints a `.code-workspace` path under a new `wtwm-perf-*` temp directory. It does not modify your existing repositories. Remove the generated directory when done. On desktop VS Code, launch the compiled extension against that workspace (or point the extension-host launch configuration at the generated file):
@@ -72,7 +88,7 @@ Use a development window opened on a generated workspace. Keep **Terminals by Wo
 
 1. Open 0, 1, 10, or 30 embedded terminals. For the loaded cases, fill them with the stress fixture below, then wait for output to drain. Run a separate comparison while streaming.
 2. From the Command Palette, run **Terminals by Worktree: Profile Webview Reload**. It replaces the webview document but keeps the extension host and PTYs alive. This is not **Developer: Reload Window**, which restarts the extension host and is a cold-start scenario.
-3. In the **Terminals by Worktree** output channel, look for `terminal webview reload profile`. Record `sessionCount`, `failedSessions`, `documentToParsedMs` (all replay writes completed in xterm; for 0 sessions, the batch announcement arrived), `documentToFrameMs` (a frame opportunity after that), and `commandToFrameReportMs` (host command start to receipt of the frame report, including the return message). Record missing reports, session count mismatches, and failures separately rather than averaging them into successful runs. Confirm the active terminal still works and that background terminals still have their scrollback.
+3. In the **Terminals by Worktree** output channel, match `terminal webview replay batch` to `terminal webview reload profile` by `reloadId`. The batch reports session and snapshot counts plus the raw-history, serialized snapshot, and delta payload sizes. The result reports `sessionCount`, `failedSessions`, `documentToParsedMs` (all replay writes completed in xterm; for 0 sessions, the batch announcement arrived), `documentToFrameMs` (a frame opportunity after that), and `commandToFrameReportMs` (host command start to receipt of the frame report, including the return message). Record missing reports, session count mismatches, and failures separately rather than averaging them into successful runs. Confirm the active terminal still works and that background terminals still have their scrollback.
 4. Capture separate DevTools Performance trace runs and look for `wtwm.webview:reload.replayParsed` and `wtwm.webview:reload.frameOpportunity`. The second animation-frame callback allows an intervening paint; it does not prove compositor presentation. Use the trace to inspect actual frames and scripting/layout cost.
 
 ### Keystroke to terminal output
@@ -89,7 +105,7 @@ Run three times per scenario on the same VS Code version and hardware, with othe
 
 | Scenario | Checkpoints | What to collect |
 | --- | --- | --- |
-| Topology only, no terminals | Open small/large fixtures, wait for indexing to settle, refresh ten times, expand/collapse the same repositories | Extension-host RSS/heap, webview retained heap and DOM nodes, repo/refresh timings. Compare with the same workspace without this extension to identify VS Code's own indexing cost. |
+| Topology only, no terminals | Open small/large fixtures, wait for indexing to settle, run **Terminals by Worktree: Profile Topology Refresh** ten times, and expand/collapse the same repositories | Extension-host RSS/heap, webview retained heap and DOM nodes, repo/refresh timings. Compare with the same workspace without this extension to identify VS Code's own indexing cost. |
 | Terminal load | At 0/1/10/30 idle terminals, while streaming, and after drain | Heap by process, PTY child RSS separately, output queue/history/snapshot sizes, frame trace and input responsiveness. |
 | Churn and recovery | Repeat open/stream/close three times; hide/show the terminal view and repeat with a reload separately | Heap after GC at the same idle points, live terminal/DOM counts, replay latency, detached hosts or session retainers. Verify both input fallback after DOM focus loss and editable-control isolation. |
 
@@ -101,11 +117,17 @@ node /absolute/path/to/scripts/terminal-output-stress.js --workers 1 --lines 100
 
 - Use VS Code's **Developer: Open Process Explorer** for process RSS, and **Developer: Toggle Developer Tools** (select the webview frame) for Memory snapshots and Performance traces. For host heap snapshots in a local development window, launch with `--inspect-extensions=9333` and attach a Node inspector. Compare post-GC heap at idle checkpoints; use separate trace runs for timing to avoid profiler and snapshot overhead bias.
 - The generated workspace enables existing timing markers and sampled render telemetry; inspect the **Terminals by Worktree** output channel. The render duration is not total frame cost. Measure extension UI scripting/layout in traces against the 1–2 ms UI budget and look for frames over 16.67 ms during interaction.
-- If attribution needs more detail, add opt-in, checkpoint-only numeric counters: active sessions, raw history and snapshot code units, outstanding output and oldest ACK, xterm session count and queued writes. Do not include payloads or add per-frame telemetry. Keep profiling settings the same across builds; repeat timing with diagnostic instrumentation off.
+### On-demand checkpoints
+
+Run **Terminals by Worktree: Capture Performance Checkpoint** while the terminal view is visible. Pair `performance checkpoint host` and `performance checkpoint webview` by `checkpointId`. They sample at different times (host before the request, webview on receipt); use repeated samples under steady load rather than interpreting a single pair as atomic. Missing replies are not zero counts. No output, paths, or session IDs are recorded by these checkpoints.
+
+- **Streaming:** sample during sustained output and after drain. Compare `pendingChars`, `maxSessionPendingChars`, `pausedSessions`, `inFlightChars`, and `ackAgeMs` across samples. ACK age is time since the sole outstanding live post, or `null` when none is outstanding. The host pauses a session at 512,000 pending code units and resumes at or below 128,000 after an ACK; a PTY callback can overshoot the high watermark. Compare `historyChars` and `snapshotChars` separately from delivery. All `*Chars` fields count UTF-16 code units, not allocated bytes; strings can share backing storage. Webview `queuedWrites`/`queuedChars` exclude the writes already submitted to xterm (`activeWrites`). Do not infer memory from these queues alone.
+- **Drain and reload:** capture a pair before reload and again after the reload report and drain. Compare equal host and xterm session counts and verify inactive scrollback. `initialReplayPending` describes host posting, not xterm parsing; the reload report covers xterm write completion. Use allocation traces to attribute transient peak memory to replay or snapshots; the batch counters only describe logical payload sizes. Keep timing runs separate from heap snapshots and manual checkpoints.
+- **Topology only:** use **Profile Topology Refresh** (rescans and re-renders the terminal view without reloading its document). Wait for the new state and the UI to settle after each refresh. Sample in the same expanded state, with `renderPending` false and zero host sessions and xterms. Compare connected `repoRows`, `worktreeRows`, and `terminalRows` for each fixture and build; use heap snapshot retainers to identify any *detached* nodes or obsolete workspace state. Reject comparisons with unequal row/session counts or cycle-over-cycle post-GC growth after warmup.
 
 ## What to improve, in order
 
 1. **Done: fix the measured preview edge case.** Keep the benchmarks and split-sequence regression tests as a guard for bounded pending state and normal-stream performance. Do not change the raw PTY stream or implement terminal screen state outside xterm.
 2. **Done: reduce host-side snapshot replay allocation.** The replay benchmark confirmed that slicing a full history join kept more host heap alive than needed; snapshot replay now joins only its delta. Raw-history replay still materializes a batch. Measure its contribution in a desktop reload trace before changing batching or limits.
-3. **Profile live terminals and end-to-end replay.** A session can have host raw history, a serialized snapshot, pending delivery and a live xterm buffer at once. For sustained stream growth, check the ACK and queue plateau first (flow control pauses at 512,000 code units per session, not a hard memory limit). If replay or snapshots dominate, reduce simultaneous transient payloads while retaining xterm-owned state, scrollback, and output ordering. Do not infer a leak from intentionally retained hidden terminals.
-4. **Profile topology separately.** If the no-terminal workload drives growth, look for retained workspace-state/render data or detached tree nodes after refresh. Only consider coalescing updates or virtualizing rows if traces and heap retainers point there. Compare small and large fixtures before and after each change; require equal live-session/row counts and no cycle-over-cycle post-GC growth after warmup.
+3. **Pending desktop measurement: live terminals and end-to-end replay.** Use the checkpoints to establish the ACK and queue plateau before changing delivery. If replay or snapshots dominate, reduce simultaneous transient payloads while retaining xterm-owned state, scrollback, and output ordering. Do not infer a leak from intentionally retained hidden terminals.
+4. **Host topology measured separately; desktop retainers still pending.** The large no-terminal fixture exposed repeated color-map normalization, not cycle-over-cycle host heap growth. Confirm the desktop row counts and retainers before considering batching or virtualization.

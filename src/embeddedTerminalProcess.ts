@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { performance } from "node:perf_hooks";
 import * as pty from "node-pty";
 import * as vscode from "vscode";
 import type { Worktree } from "./model";
@@ -283,7 +284,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
       }
       return;
     }
-    if (this.initialReplayPending || this.outputInFlightSessionId) return;
+    if (this.initialReplayPending || this.outputInFlight) return;
 
     const id = this.nextOutputDeliverySessionId();
     if (!id) return;
@@ -293,7 +294,12 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
     if (pending.charCount === 0) this.pendingOutputBySession.delete(id);
     if (!output.data) return;
 
-    this.outputInFlightSessionId = id;
+    const delivery = {
+      id,
+      chars: output.data.length,
+      sentAt: performance.now(),
+    };
+    this.outputInFlight = delivery;
     this.lastOutputDeliverySessionId = id;
     const view = this.view;
     const reloadId = this.webviewReloadId;
@@ -301,7 +307,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
       if (
         this.view === view &&
         this.webviewReloadId === reloadId &&
-        this.outputInFlightSessionId === id
+        this.outputInFlight === delivery
       ) {
         this.clearOutputDelivery(id);
       }
@@ -341,8 +347,8 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
   }
 
   protected terminalOutputRendered(id: string): void {
-    if (this.outputInFlightSessionId !== id) return;
-    this.outputInFlightSessionId = undefined;
+    if (this.outputInFlight?.id !== id) return;
+    this.outputInFlight = undefined;
     this.resumeOutputIfReady(id);
     this.scheduleOutputFlush(0);
   }
@@ -358,7 +364,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalStore {
   }
 
   private scheduleOutputFlush(delay = TERMINAL_OUTPUT_BATCH_MS): void {
-    if (this.outputFlushTimer || this.outputInFlightSessionId) return;
+    if (this.outputFlushTimer || this.outputInFlight) return;
     this.outputFlushTimer = setTimeout(() => {
       this.outputFlushTimer = undefined;
       this.flushTerminalOutput();

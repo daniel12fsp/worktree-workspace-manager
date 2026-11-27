@@ -20,6 +20,7 @@ interface WebviewMessage {
   delta?: string;
   outputOffset?: number;
   sessionCount?: number;
+  checkpointId?: number;
   path?: string;
 }
 
@@ -87,6 +88,15 @@ export function useAppEffects(options: AppEffectsOptions): void {
           message.sessionCount ?? 0,
           vscode,
         );
+      } else if (message.type === "profileCheckpoint") {
+        vscode.postMessage({
+          type: "profileCheckpointResult",
+          checkpointId: message.checkpointId,
+          ...terminalApi.profileCheckpoint(),
+          repoRows: document.querySelectorAll("#list .repo").length,
+          worktreeRows: document.querySelectorAll("#list .wt").length,
+          terminalRows: document.querySelectorAll("#list .terminalLeaf").length,
+        });
       } else if (message.type === "loadingDone") {
         setState((previous) => {
           const next = new Set(previous.loadingWorktrees);

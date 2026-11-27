@@ -183,6 +183,44 @@ describe("App", () => {
     );
   });
 
+  it("counts queued writes and mounted rows on demand, including hidden xterms", () => {
+    const vscode = createMockVsCode();
+    renderWithVsCode(twoSessionState("s1"), vscode);
+    const send = (data: Record<string, unknown>) => {
+      act(() => window.dispatchEvent(new MessageEvent("message", { data })));
+    };
+    send({ type: "output", id: "s2", data: "first", outputOffset: 5 });
+    send({ type: "output", id: "s2", data: "🙂", outputOffset: 7 });
+    expect(vscode.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "profileCheckpointResult" }),
+    );
+    send({ type: "profileCheckpoint", checkpointId: 1 });
+    const counts = {
+      type: "profileCheckpointResult",
+      xtermSessions: 2,
+      mountedTerminalHosts: 2,
+      activeWrites: 1,
+      queuedWrites: 1,
+      queuedChars: 2,
+      repoRows: 1,
+    };
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      ...counts,
+      checkpointId: 1,
+      worktreeRows: 1,
+      terminalRows: 2,
+    });
+
+    fireEvent.click(screen.getByText(/project\.git/));
+    send({ type: "profileCheckpoint", checkpointId: 2 });
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      ...counts,
+      checkpointId: 2,
+      worktreeRows: 0,
+      terminalRows: 0,
+    });
+  });
+
   it("samples webview render telemetry", () => {
     const vscode = createMockVsCode();
     const initial: AppState = {

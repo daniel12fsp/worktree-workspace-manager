@@ -1332,9 +1332,9 @@ describe("EmbeddedTerminalViewProvider", () => {
     });
 
     await receive({ type: "outputRendered", id });
-    expect((provider as any).outputInFlightSessionId).toBe(id);
+    expect((provider as any).outputInFlight?.id).toBe(id);
     await receive({ type: "outputRendered", id, reloadId: 1 });
-    expect((provider as any).outputInFlightSessionId).toBeUndefined();
+    expect((provider as any).outputInFlight).toBeUndefined();
     await receive({ type: "input", id, data: "j", reloadId: 1 });
     expect(mockPtyWrite).toHaveBeenCalledWith("j");
     expect(mockPtyKill).not.toHaveBeenCalled();
@@ -1347,7 +1347,16 @@ describe("EmbeddedTerminalViewProvider", () => {
       documentToParsedMs: 20,
       documentToFrameMs: 40,
     });
+    expect(log).toHaveBeenCalledWith("terminal webview replay batch", {
+      reloadId: 1,
+      sessionCount: 1,
+      snapshotSessions: 0,
+      rawReplayChars: 13,
+      snapshotReplayChars: 0,
+      deltaReplayChars: 0,
+    });
     expect(log).toHaveBeenCalledWith("terminal webview reload profile", {
+      reloadId: 1,
       sessionCount: 1,
       failedSessions: 0,
       documentToParsedMs: 20,
@@ -1402,6 +1411,7 @@ describe("EmbeddedTerminalViewProvider", () => {
     onDataCallbacks[0]?.(prompt);
     onDataCallbacks[0]?.(reset);
     const endOffset = historicalVimModes.length + prompt.length + reset.length;
+    (provider as any).webviewReloadId = 1;
 
     for (const [outputOffset, delta] of [
       [snapshot.outputOffset, prompt + reset], // Chunk boundary
@@ -1420,6 +1430,14 @@ describe("EmbeddedTerminalViewProvider", () => {
         data: snapshot.data,
         delta,
         outputOffset: endOffset,
+      });
+      expect(log).toHaveBeenLastCalledWith("terminal webview replay batch", {
+        reloadId: 1,
+        sessionCount: 1,
+        snapshotSessions: 1,
+        rawReplayChars: 0,
+        snapshotReplayChars: snapshot.data.length,
+        deltaReplayChars: delta.length,
       });
     }
   });
@@ -1627,6 +1645,49 @@ describe("EmbeddedTerminalViewProvider", () => {
     expect(outputMessages()).toHaveLength(1);
     expect(outputMessages()[0][0].data).toHaveLength(64_000);
 
+    await provider.profileCheckpoint();
+    expect(mockWebview.postMessage).toHaveBeenCalledWith({
+      type: "profileCheckpoint",
+      checkpointId: 1,
+    });
+    expect(log).toHaveBeenCalledWith("performance checkpoint host", {
+      checkpointId: 1,
+      sessionCount: 1,
+      historyChars: 150_000,
+      snapshotChars: 0,
+      pendingChars: 536_000,
+      maxSessionPendingChars: 536_000,
+      pausedSessions: 1,
+      inFlightChars: 64_000,
+      ackAgeMs: expect.any(Number),
+      initialReplayPending: false,
+      renderPending: false,
+    });
+    await messageHandler!({
+      type: "profileCheckpointResult",
+      checkpointId: 1,
+      xtermSessions: 1,
+      mountedTerminalHosts: 1,
+      activeWrites: 1,
+      queuedWrites: 0,
+      queuedChars: 0,
+      repoRows: 1,
+      worktreeRows: 2,
+      terminalRows: 1,
+      data: "must not be logged",
+    });
+    expect(log).toHaveBeenCalledWith("performance checkpoint webview", {
+      checkpointId: 1,
+      xtermSessions: 1,
+      mountedTerminalHosts: 1,
+      activeWrites: 1,
+      queuedWrites: 0,
+      queuedChars: 0,
+      repoRows: 1,
+      worktreeRows: 2,
+      terminalRows: 1,
+    });
+
     onDataCallbacks[0]?.("more");
     await vi.advanceTimersByTimeAsync(32);
     expect(outputMessages()).toHaveLength(1);
@@ -1637,6 +1698,18 @@ describe("EmbeddedTerminalViewProvider", () => {
     }
 
     expect(mockPtyResume).toHaveBeenCalledOnce();
+    await provider.profileCheckpoint();
+    expect(log).toHaveBeenCalledWith(
+      "performance checkpoint host",
+      expect.objectContaining({
+        checkpointId: 2,
+        pendingChars: 0,
+        maxSessionPendingChars: 0,
+        pausedSessions: 0,
+        inFlightChars: 0,
+        ackAgeMs: null,
+      }),
+    );
     expect(
       outputMessages()
         .map(([message]) => message.data)

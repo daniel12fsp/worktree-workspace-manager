@@ -36,7 +36,8 @@ export abstract class EmbeddedTerminalStore {
     PendingTerminalOutput
   >();
   protected readonly outputPausedSessionIds = new Set<string>();
-  protected outputInFlightSessionId: string | undefined;
+  protected outputInFlight:
+    { id: string; chars: number; sentAt: number } | undefined;
   protected lastOutputDeliverySessionId: string | undefined;
   protected outputFlushTimer: ReturnType<typeof setTimeout> | undefined;
   protected renderSessionsPromise: Promise<void> | undefined;
@@ -169,20 +170,41 @@ export abstract class EmbeddedTerminalStore {
     const view = this.view;
     if (!view) return;
     const reloadId = this.webviewReloadId;
+    let rawReplayChars = 0;
+    let snapshotReplayChars = 0;
+    let deltaReplayChars = 0;
+    let snapshotSessions = 0;
     const replays = [...this.sessions.values()].map((session) => {
       const snapshot = validTerminalSnapshot(session);
+      const data = snapshot?.data ?? session.output.join("");
+      const delta = snapshot
+        ? retainedOutputFromOffset(session, snapshot.outputOffset)
+        : "";
+      if (reloadId !== undefined && snapshot) {
+        snapshotSessions += 1;
+        snapshotReplayChars += data.length;
+        deltaReplayChars += delta.length;
+      } else if (reloadId !== undefined) {
+        rawReplayChars += data.length;
+      }
       return {
         type: "replay",
         id: session.id,
-        data: snapshot?.data ?? session.output.join(""),
-        delta: snapshot
-          ? retainedOutputFromOffset(session, snapshot.outputOffset)
-          : "",
+        data,
+        delta,
         outputOffset: session.outputEndOffset,
       };
     });
     for (const replay of replays) this.clearOutputDelivery(replay.id);
     if (reloadId !== undefined) {
+      log("terminal webview replay batch", {
+        reloadId,
+        sessionCount: replays.length,
+        snapshotSessions,
+        rawReplayChars,
+        snapshotReplayChars,
+        deltaReplayChars,
+      });
       await view.webview.postMessage({
         type: "replayProfileStart",
         sessionCount: replays.length,
@@ -196,8 +218,8 @@ export abstract class EmbeddedTerminalStore {
 
   protected clearOutputDelivery(id: string): void {
     this.pendingOutputBySession.delete(id);
-    if (this.outputInFlightSessionId === id) {
-      this.outputInFlightSessionId = undefined;
+    if (this.outputInFlight?.id === id) {
+      this.outputInFlight = undefined;
     }
     if (this.lastOutputDeliverySessionId === id) {
       this.lastOutputDeliverySessionId = undefined;

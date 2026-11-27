@@ -147,6 +147,16 @@ export function activate(context: vscode.ExtensionContext): void {
         terminalProvider.profileWebviewReload();
       },
     ),
+    vscode.commands.registerCommand("worktreeManager.profileCheckpoint", () =>
+      terminalProvider.profileCheckpoint(),
+    ),
+    vscode.commands.registerCommand(
+      "worktreeManager.profileTopologyRefresh",
+      () => {
+        invalidateModelCache();
+        terminalProvider.refresh();
+      },
+    ),
     vscode.commands.registerCommand(
       "worktreeManager.addWorktree",
       async (node?: RepoNode | { repo?: BareRepository }) => {
