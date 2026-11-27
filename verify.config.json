@@ -9,7 +9,7 @@
       "hint": "(Code style issues found|Forgot to run Prettier|\\[warn\\])"
     },
     "eslint": {
-      "command": "npm run lint || true",
+      "command": "npm run lint",
       "category": "lint",
       "hint": "(warning|error)"
     },

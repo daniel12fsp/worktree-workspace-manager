@@ -12,9 +12,6 @@ import {
   checkWorktree,
   cloneBareRepository,
   transformInBareGit,
-  openTerminalHere,
-  closeRepoTerminals,
-  killWorktreeTerminals,
   ensureWorkspaceForConfigurationFeature,
   updateWorktreeViewContexts,
 } from "./extensionCommands";
@@ -28,8 +25,9 @@ import {
   runRepoGit,
   openWorkspaceConfigurationFile,
   updateStatus,
-  menuItems,
 } from "./extensionWorkspaceCommands";
+import { menuItems } from "./extensionMenu";
+import { registerTerminalCommands } from "./extensionTerminalCommands";
 import { hideBareRepositoryFolders } from "./workspaceFile";
 import { resetWorktreeExcludes } from "./resetWorktreeExcludes";
 
@@ -267,44 +265,10 @@ export function activate(context: vscode.ExtensionContext): void {
         terminalProvider.refresh();
       },
     ),
-    vscode.commands.registerCommand(
-      "worktreeManager.openTerminalHere",
-      async (node?: WorktreeNode | { worktree?: Worktree }) =>
-        openTerminalHere(node?.worktree ?? selectedWorktree, terminalProvider),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.openTerminalForPath",
-      async (fsPath: string) => terminalProvider.openTerminalForPath(fsPath),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.focusEmbeddedTerminal",
-      async () => terminalProvider.focusTerminal(),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.selectPreviousEmbeddedTerminal",
-      async () => terminalProvider.selectPreviousTerminal(),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.selectNextEmbeddedTerminal",
-      async () => terminalProvider.selectNextTerminal(),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.openNativeTerminalForPath",
-      async (fsPath: string) =>
-        terminalProvider.openNativeTerminalForPath(fsPath),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.closeRepoTerminals",
-      async (node?: RepoNode | { repo?: BareRepository }) =>
-        closeRepoTerminals(node?.repo ?? selectedRepo, terminalProvider),
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.killWorktreeTerminals",
-      async (node?: WorktreeNode | { worktree?: Worktree }) =>
-        killWorktreeTerminals(
-          node?.worktree ?? selectedWorktree,
-          terminalProvider,
-        ),
+    ...registerTerminalCommands(
+      terminalProvider,
+      () => selectedRepo,
+      () => selectedWorktree,
     ),
     vscode.commands.registerCommand("worktreeManager.showMenu", async () => {
       log("bottom menu opened");
@@ -326,10 +290,10 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export * from "./extensionUtils";
+export { menuItems } from "./extensionMenu";
 export {
   deactivate,
   expandMaybeHome,
   gitErrorMessage,
-  menuItems,
   workspaceFolderMatchesRepository,
 } from "./extensionWorkspaceCommands";

@@ -289,6 +289,25 @@ describe("terminalSessionNavigationDirection", () => {
     ).toBe(1);
   });
 
+  it.each(["Linux", "MacIntel"])(
+    "does not capture navigation with both Ctrl and Meta on %s",
+    (platform) => {
+      expect(
+        terminalSessionNavigationDirection(
+          {
+            type: "keydown",
+            key: "ArrowDown",
+            ctrlKey: true,
+            metaKey: true,
+            altKey: true,
+            shiftKey: true,
+          },
+          platform,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
   it("does not capture incomplete or wrong-platform shortcuts", () => {
     expect(
       terminalSessionNavigationDirection(

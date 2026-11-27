@@ -82,6 +82,7 @@ function applyPreviewChunk(
   let lineRemainder = previousLineRemainder;
   let pendingCarriageReturn = previousPendingCarriageReturn;
 
+  // eslint-disable-next-line no-control-regex -- Preview treats C0 controls (except tab) and DEL specially.
   const controls = /[\x00-\x08\x0a-\x1f\x7f]/g;
   let start = 0;
   for (;;) {
@@ -91,16 +92,7 @@ function applyPreviewChunk(
       pendingCarriageReturn = false;
       const available = MAX_PREVIEW_LINE_CHARS - lineRemainder.length;
       if (available > 0) {
-        let cappedEnd = Math.min(end, start + available);
-        // Match code-point iteration when the final permitted character is
-        // a surrogate pair. finalizePreviewLine still caps the display text.
-        if (
-          cappedEnd < end &&
-          (chunk.codePointAt(cappedEnd - 1) ?? 0) > 0xffff
-        ) {
-          cappedEnd += 1;
-        }
-        lineRemainder += chunk.slice(start, cappedEnd);
+        lineRemainder += cappedPreviewSpan(chunk, start, end, available);
       }
     }
     if (!match) break;
@@ -116,6 +108,21 @@ function applyPreviewChunk(
 
   preview = finalizePreviewLine(lineRemainder, preview);
   return { preview, lineRemainder, pendingCarriageReturn };
+}
+
+function cappedPreviewSpan(
+  chunk: string,
+  start: number,
+  end: number,
+  available: number,
+): string {
+  let cappedEnd = Math.min(end, start + available);
+  // Match code-point iteration when the final permitted character is
+  // a surrogate pair. finalizePreviewLine still caps the display text.
+  if (cappedEnd < end && (chunk.codePointAt(cappedEnd - 1) ?? 0) > 0xffff) {
+    cappedEnd += 1;
+  }
+  return chunk.slice(start, cappedEnd);
 }
 
 function compactOutputHistory(session: EmbeddedSession): void {

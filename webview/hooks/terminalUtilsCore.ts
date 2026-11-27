@@ -31,9 +31,8 @@ export function terminalSessionNavigationDirection(
   platform = navigator.userAgent,
 ): TerminalSessionNavigationDirection | undefined {
   const isMac = /mac/i.test(platform);
-  const hasPlatformModifier = isMac
-    ? event.metaKey && !event.ctrlKey
-    : event.ctrlKey && !event.metaKey;
+  const hasPlatformModifier =
+    event.metaKey === isMac && event.ctrlKey !== isMac;
   if (
     event.type !== "keydown" ||
     !hasPlatformModifier ||

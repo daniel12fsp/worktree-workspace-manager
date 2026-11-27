@@ -41,6 +41,7 @@ export function sanitizeTerminalStream(
 ): { output: string; pending: string } {
   let output = "";
   let index = 0;
+  // eslint-disable-next-line no-control-regex -- Match terminal control introducers, including ESC.
   const introducers = /[\x1b\x90\x9b\x9d-\x9f]/g;
 
   for (
@@ -84,15 +85,8 @@ function previewContinuation(pending: string): string {
   if (pending.length <= 2) return pending;
 
   const first = pending[0];
-  const escaped = first === "\x1b";
-  if (
-    (escaped && isStringControlIntro(pending[1])) ||
-    first === "\x90" ||
-    first === "\x9d" ||
-    first === "\x9e" ||
-    first === "\x9f"
-  ) {
-    const intro = escaped ? `\x1b${pending[1]}` : first;
+  const intro = stringControlPrefix(pending);
+  if (intro) {
     return pending.endsWith("\x1b") ? `${intro}\x1b` : intro;
   }
 
@@ -103,6 +97,14 @@ function previewContinuation(pending: string): string {
     return "\x1b[0";
   }
   return pending;
+}
+
+function stringControlPrefix(pending: string): string | undefined {
+  const first = pending[0];
+  if (first === "\x1b" && isStringControlIntro(pending[1])) {
+    return pending.slice(0, 2);
+  }
+  return "\x90\x9d\x9e\x9f".includes(first) ? first : undefined;
 }
 
 function readTerminalSequence(data: string, start: number): TerminalSequence {

@@ -1,6 +1,7 @@
-import React, { useState, useCallback, useMemo, useRef } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { useVsCode } from "./hooks/useVsCode";
 import { useTerminal } from "./hooks/useTerminal";
+import { useTerminalPaneResize } from "./hooks/useTerminalPaneResize";
 import type { RepoData, TerminalsLayoutOrder } from "./types";
 import { AppLayout } from "./components/AppLayout";
 import { Welcome } from "./components/Welcome";
@@ -30,9 +31,6 @@ export function App({ initialState }: Props) {
   const collapsedWorktreesRef = useRef(new Set<string>());
   const draggedSessionIdRef = useRef<string | undefined>(undefined);
   const splitContainerRef = useRef<HTMLDivElement>(null);
-  const [terminalPanePercent, setTerminalPanePercent] = useState(65);
-  const terminalPanePercentRef = useRef(terminalPanePercent);
-  terminalPanePercentRef.current = terminalPanePercent;
   const [, forceRender] = useState(0);
   const renderTelemetryCountRef = useRef(0);
   const renderStartedAt = performance.now();
@@ -146,60 +144,10 @@ export function App({ initialState }: Props) {
     [vscode, terminalApi],
   );
 
-  const handleResizeMouseDown = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      const container = splitContainerRef.current;
-      if (!container) return;
-
-      let resizeFrame = 0;
-      let pendingClientX = event.clientX;
-
-      const updateWidth = (clientX: number) => {
-        resizeFrame = 0;
-        const rect = container.getBoundingClientRect();
-        if (rect.width <= 0) return;
-        const rawPercent =
-          layoutOrder(state.terminalsLayoutOrder) === "terminalFirst"
-            ? ((clientX - rect.left) / rect.width) * 100
-            : ((rect.right - clientX) / rect.width) * 100;
-        const nextPercent = Math.min(85, Math.max(25, rawPercent));
-        if (Math.abs(nextPercent - terminalPanePercentRef.current) < 0.1) {
-          return;
-        }
-        terminalPanePercentRef.current = nextPercent;
-        setTerminalPanePercent(nextPercent);
-        terminalApi.resize();
-      };
-
-      const scheduleUpdateWidth = (clientX: number) => {
-        pendingClientX = clientX;
-        if (resizeFrame) return;
-        resizeFrame = -1;
-        const frame = requestAnimationFrame(() => {
-          updateWidth(pendingClientX);
-        });
-        if (resizeFrame === -1) resizeFrame = frame;
-      };
-
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        scheduleUpdateWidth(moveEvent.clientX);
-      };
-      const handleMouseUp = (upEvent: MouseEvent) => {
-        document.body.classList.remove("resizingLayout");
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-        if (resizeFrame > 0) cancelAnimationFrame(resizeFrame);
-        updateWidth(upEvent.clientX);
-        terminalApi.resize();
-      };
-
-      document.body.classList.add("resizingLayout");
-      scheduleUpdateWidth(event.clientX);
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-    },
-    [state.terminalsLayoutOrder, terminalApi],
+  const { terminalPanePercent, handleResizeMouseDown } = useTerminalPaneResize(
+    splitContainerRef,
+    state.terminalsLayoutOrder,
+    terminalApi.resize,
   );
 
   const handleSetExplorerWorktree = useCallback(
@@ -302,10 +250,4 @@ export function App({ initialState }: Props) {
       }}
     />
   );
-}
-
-function layoutOrder(
-  value: TerminalsLayoutOrder | undefined,
-): TerminalsLayoutOrder {
-  return value === "selectorFirst" ? "selectorFirst" : "terminalFirst";
 }
