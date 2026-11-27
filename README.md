@@ -180,7 +180,7 @@ the terminal history even though each update clears and redraws the viewport.
 
 Open this repository folder in VS Code, run `npm ci`, then press **F5** with **Run Worktree Manager Extension** selected. VS Code builds the extension and opens a local fixture workspace in an Extension Development Host. No external repositories are needed.
 
-Fixtures are generated under `.vscode/.dev-fixtures/`:
+Fixtures are generated under `.vscode/.dev-fixtures/`. Open `README.md` at either project root for quick-start commands and links:
 
 - `be-project`: a bare repository with `be-1` and `be-2` worktrees. Run `node server.js` from either worktree and open `http://127.0.0.1:3000/`. Set `PORT=3001` for the second server if you want to run both at once.
 - `fe-project`: a bare repository with `fe-1` and `fe-2` worktrees. Open `index.html` from either worktree in a browser; no server is needed.

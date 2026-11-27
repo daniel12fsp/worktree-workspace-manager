@@ -32,7 +32,20 @@ function commitSeed(inRepo) {
 function prepareBareRepository(project, prefix) {
   const repo = path.join(fixtures, project);
   const gitDir = path.join(repo, ".bare");
-  if (fs.existsSync(gitDir)) return;
+  const guide = path.join(repo, "README.md");
+  const writeGuide = () => {
+    if (!fs.existsSync(guide)) {
+      fs.copyFileSync(
+        path.join(seeds, `${project}.md`),
+        guide,
+        fs.constants.COPYFILE_EXCL,
+      );
+    }
+  };
+  if (fs.existsSync(gitDir)) {
+    writeGuide();
+    return;
+  }
   if (fs.existsSync(repo)) {
     console.warn(
       `Keeping existing fixture at ${repo}. Move it aside and relaunch to recreate it with a hidden .bare directory.`,
@@ -66,6 +79,7 @@ function prepareBareRepository(project, prefix) {
         "main",
       ]);
     }
+    writeGuide();
   } catch (error) {
     fs.rmSync(repo, { recursive: true, force: true });
     throw error;

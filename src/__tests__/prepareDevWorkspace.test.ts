@@ -49,6 +49,9 @@ it("seeds the development workspace and preserves local edits on relaunch", () =
       ["fe-project", "fe", "index.html"],
     ]) {
       const repo = path.join(fixtures, project);
+      expect(readFileSync(path.join(repo, "README.md"), "utf8")).toContain(
+        `${prefix}-1/${file}`,
+      );
       expect(
         git(repo, "--git-dir=.bare", "rev-parse", "--is-bare-repository"),
       ).toBe("true");
@@ -76,10 +79,16 @@ it("seeds the development workspace and preserves local edits on relaunch", () =
       readFileSync(path.join(vscode, template), "utf8"),
     );
     const edited = path.join(fixtures, "fe-project/fe-1/index.html");
+    const editedGuide = path.join(fixtures, "fe-project/README.md");
+    const missingGuide = path.join(fixtures, "be-project/README.md");
     writeFileSync(edited, "local fixture edit\n");
+    writeFileSync(editedGuide, "local guide edit\n");
     writeFileSync(workspace, "{}\n");
+    rmSync(missingGuide);
     prepare();
     expect(readFileSync(edited, "utf8")).toBe("local fixture edit\n");
+    expect(readFileSync(editedGuide, "utf8")).toBe("local guide edit\n");
+    expect(readFileSync(missingGuide, "utf8")).toContain("be-1/server.js");
     expect(readFileSync(workspace, "utf8")).toBe("{}\n");
   } finally {
     rmSync(temp, { recursive: true, force: true });
