@@ -95,6 +95,18 @@ it("registers the reset command", async () => {
   );
 });
 
+it("registers the worktree menu without creating a status bar item", async () => {
+  const vscode = await import("vscode");
+  vi.mocked(vscode.commands.registerCommand).mockClear();
+  vi.mocked(vscode.window.createStatusBarItem).mockClear();
+  activate({ subscriptions: [] } as any);
+  expect(vscode.commands.registerCommand).toHaveBeenCalledWith(
+    "worktreeManager.showMenu",
+    expect.any(Function),
+  );
+  expect(vscode.window.createStatusBarItem).not.toHaveBeenCalled();
+});
+
 describe("shellQuote", () => {
   it("wraps in single quotes", () => {
     expect(shellQuote("hello")).toBe("'hello'");

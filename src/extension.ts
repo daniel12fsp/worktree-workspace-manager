@@ -24,7 +24,6 @@ import {
   changeWorktreeColor,
   runRepoGit,
   openWorkspaceConfigurationFile,
-  updateStatus,
 } from "./extensionWorkspaceCommands";
 import { menuItems } from "./extensionMenu";
 import { registerTerminalCommands } from "./extensionTerminalCommands";
@@ -54,14 +53,6 @@ export function activate(context: vscode.ExtensionContext): void {
     },
   );
 
-  const status = vscode.window.createStatusBarItem(
-    vscode.StatusBarAlignment.Left,
-    100,
-  );
-  status.command = "worktreeManager.showMenu";
-  status.tooltip = "Worktree Workspace actions";
-  status.show();
-  void updateStatus(status);
   void hideBareRepositoryFolders();
   void updateWorktreeViewContexts();
 
@@ -74,7 +65,6 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       await profileAsync("extension.refreshAll", async () => {
         worktreeProvider.refresh();
-        await updateStatus(status);
         await hideBareRepositoryFolders();
         await updateWorktreeViewContexts();
       });
@@ -94,7 +84,6 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     terminalView,
     worktreeView,
-    status,
     terminalProvider,
     worktreeProvider,
     { dispose: disposeLogger },

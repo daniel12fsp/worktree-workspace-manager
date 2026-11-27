@@ -252,23 +252,6 @@ export function gitErrorMessage(error: unknown): string {
   return formatErrorMessage(error);
 }
 
-export async function updateStatus(
-  status: vscode.StatusBarItem,
-): Promise<void> {
-  const repos = await getWorkspaceRepositories();
-  if (!repos.length) {
-    status.text = "🌳 Worktrees: add bare repo folder";
-    return;
-  }
-
-  const all = await listAllWorktrees();
-  const parts = [...all].map(
-    ([repo, worktrees]) =>
-      `${repo.label.replace(/\.git$/, "")}: ${String(worktrees.length)}`,
-  );
-  status.text = `🌳 ${parts.join(" · ")}`;
-}
-
 export function deactivate(): void {
   void 0;
 }

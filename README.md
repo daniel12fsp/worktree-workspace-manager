@@ -42,7 +42,7 @@ my-project/
 Requirements: VS Code 1.90+ and `git` on your `PATH`.
 
 1. Open a `.code-workspace` workspace.
-2. Click **🌳 Worktree Manager** in the status bar.
+2. Open the Command Palette and run **Worktree Manager: Show Menu**.
 3. Choose **Clone Git Repository…** or **Add Existing Git Repository…**.
 4. Run the generated terminal commands when prompted.
 5. Use **Add Worktree…**, then select a worktree to focus it.
