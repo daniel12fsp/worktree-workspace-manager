@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { WorktreeProvider, RepoNode, WorktreeNode } from "../worktreeView";
-import { TreeItemCollapsibleState, EventEmitter } from "vscode";
+import { TreeItemCollapsibleState, EventEmitter, MarkdownString } from "vscode";
 
 vi.mock("vscode", () => import("../__mocks__/vscode"));
 
@@ -74,6 +74,24 @@ describe("WorktreeNode", () => {
   it("does not expose checkbox selection", () => {
     const node = new WorktreeNode(makeWorktree() as any, true);
     expect(node.checkboxState).toBeUndefined();
+  });
+
+  it("shows the path as plain text and allows only the branch refresh command", () => {
+    const worktree = makeWorktree("[dev](command:other)");
+    const node = new WorktreeNode(worktree, false);
+    const tooltip = node.tooltip;
+    expect(tooltip).toBeInstanceOf(MarkdownString);
+    if (!(tooltip instanceof MarkdownString))
+      throw new Error("Missing tooltip");
+    expect(tooltip.appendText).toHaveBeenCalledWith(worktree.path);
+    expect(tooltip.appendMarkdown).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "[Refresh Branch Info](command:worktreeManager.refreshWorktreeBranch)",
+      ),
+    );
+    expect(tooltip.isTrusted).toEqual({
+      enabledCommands: ["worktreeManager.refreshWorktreeBranch"],
+    });
   });
 
   it("sets resourceUri to worktree path", () => {

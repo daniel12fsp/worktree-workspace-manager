@@ -64,6 +64,10 @@ export const WorktreeNode = React.memo(function WorktreeNode({
                 message: { type: "copyWorktreeBranch", path: worktree.path },
               },
               {
+                label: "Refresh Branch Info",
+                message: { type: "refreshWorktreeBranch" },
+              },
+              {
                 label: "Change Color\u2026",
                 message: { type: "changeColor", path: worktree.path },
               },

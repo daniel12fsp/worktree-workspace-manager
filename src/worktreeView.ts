@@ -26,7 +26,15 @@ export class WorktreeNode extends vscode.TreeItem {
     );
     this.contextValue = "worktree";
     this.iconPath = dotIcon(worktree.color);
-    this.tooltip = worktree.path;
+    const tooltip = new vscode.MarkdownString();
+    tooltip.appendText(worktree.path);
+    tooltip.appendMarkdown(
+      "\n\n[Refresh Branch Info](command:worktreeManager.refreshWorktreeBranch) — re-read the checked-out branch from local Git.",
+    );
+    tooltip.isTrusted = {
+      enabledCommands: ["worktreeManager.refreshWorktreeBranch"],
+    };
+    this.tooltip = tooltip;
     this.resourceUri = vscode.Uri.file(worktree.path);
   }
 }

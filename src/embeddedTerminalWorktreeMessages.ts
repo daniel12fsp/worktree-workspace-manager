@@ -61,6 +61,11 @@ export abstract class EmbeddedTerminalWorktreeMessages extends EmbeddedTerminalR
           );
         }
       },
+      refreshWorktreeBranch: async () => {
+        await vscode.commands.executeCommand(
+          "worktreeManager.refreshWorktreeBranch",
+        );
+      },
       copyWorkspaceFolderPath: async () => {
         await vscode.env.clipboard.writeText(String(message.path));
         void vscode.window.showInformationMessage(

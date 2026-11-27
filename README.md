@@ -47,6 +47,8 @@ Requirements: VS Code 1.90+ and `git` on your `PATH`.
 4. Run the generated terminal commands when prompted.
 5. Use **Add Worktree…**, then select a worktree to focus it.
 
+After switching branches outside the extension, right-click the worktree row in **Worktree** or **Terminals by Worktree** and choose **Refresh Branch Info**. This updates the displayed branch from local Git state; it does not fetch or pull.
+
 Prefer manual setup? Add your bare-repo root as a VS Code workspace folder.
 
 Supported workspace folder paths:

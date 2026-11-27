@@ -1909,6 +1909,10 @@ describe("EmbeddedTerminalViewProvider", () => {
     } as any;
     provider.resolveWebviewView(mockView);
     await messageHandler!({ type: "openMenu" });
+    await messageHandler!({ type: "refreshWorktreeBranch" });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      "worktreeManager.refreshWorktreeBranch",
+    );
     await messageHandler!({ type: "selectPreviousTerminal" });
     await messageHandler!({ type: "selectNextTerminal" });
     expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith(

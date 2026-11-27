@@ -291,7 +291,10 @@ describe("WorktreeNode", () => {
     expect(screen.getByText(/▾/)).toBeTruthy();
   });
 
-  it("context menu posts select worktree", () => {
+  it.each([
+    ["Select Worktree", { type: "setExplorerWorktree", path: worktree.path }],
+    ["Refresh Branch Info", { type: "refreshWorktreeBranch" }],
+  ])("context menu posts a message for %s", (label, message) => {
     const mockVsCode = createMockVsCode();
     renderWithVsCode(
       <WorktreeNode
@@ -306,11 +309,8 @@ describe("WorktreeNode", () => {
       mockVsCode,
     );
     fireEvent.contextMenu(screen.getByText(/feat-login/));
-    fireEvent.click(screen.getByText("Select Worktree"));
-    expect(mockVsCode.postMessage).toHaveBeenCalledWith({
-      type: "setExplorerWorktree",
-      path: "/tmp/feat-login",
-    });
+    fireEvent.click(screen.getByText(label));
+    expect(mockVsCode.postMessage).toHaveBeenCalledWith(message);
   });
 
   it("workspace folder row click only toggles and skips explorer selection", () => {
@@ -399,6 +399,7 @@ describe("WorktreeNode", () => {
 
     expect(screen.queryByText("Change Color…")).toBeNull();
     expect(screen.queryByText("Remove Worktree")).toBeNull();
+    expect(screen.queryByText("Refresh Branch Info")).toBeNull();
     expect(screen.getByText("Copy Folder Path")).toBeTruthy();
   });
 

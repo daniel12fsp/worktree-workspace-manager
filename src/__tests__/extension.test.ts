@@ -107,6 +107,32 @@ it("registers the worktree menu without creating a status bar item", async () =>
   expect(vscode.window.createStatusBarItem).not.toHaveBeenCalled();
 });
 
+it("refreshes local branch data and both views on demand", async () => {
+  const vscode = await import("vscode");
+  const { invalidateModelCache } = await import("../model");
+  const { EmbeddedTerminalViewProvider } =
+    await import("../embeddedTerminalView");
+  const { WorktreeProvider } = await import("../worktreeView");
+  const registerCommand = vi.mocked(vscode.commands.registerCommand);
+  registerCommand.mockClear();
+  vi.mocked(invalidateModelCache).mockClear();
+  activate({ subscriptions: [] } as any);
+
+  const registration = registerCommand.mock.calls.find(
+    ([id]) => id === "worktreeManager.refreshWorktreeBranch",
+  );
+  if (!registration) throw new Error("Missing branch refresh command");
+  await registration[1]();
+
+  expect(invalidateModelCache).toHaveBeenCalledOnce();
+  expect(
+    vi.mocked(WorktreeProvider).mock.results.at(-1)?.value.refresh,
+  ).toHaveBeenCalledOnce();
+  expect(
+    vi.mocked(EmbeddedTerminalViewProvider).mock.results.at(-1)?.value.refresh,
+  ).toHaveBeenCalledOnce();
+});
+
 describe("shellQuote", () => {
   it("wraps in single quotes", () => {
     expect(shellQuote("hello")).toBe("'hello'");

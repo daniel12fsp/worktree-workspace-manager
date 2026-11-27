@@ -41,10 +41,16 @@ class MockUri {
   }
 }
 
+export class MarkdownString {
+  isTrusted?: boolean | { readonly enabledCommands: readonly string[] };
+  appendText = vi.fn<(text: string) => MarkdownString>(() => this);
+  appendMarkdown = vi.fn<(markdown: string) => MarkdownString>(() => this);
+}
+
 export class TreeItem {
   contextValue?: string;
   iconPath?: unknown;
-  tooltip?: string;
+  tooltip?: string | MarkdownString;
   resourceUri?: unknown;
   checkboxState?: number;
   constructor(
@@ -243,6 +249,7 @@ export default {
   env,
   Uri,
   TreeItem,
+  MarkdownString,
   TreeItemCollapsibleState,
   TreeItemCheckboxState,
   ThemeIcon,

@@ -121,6 +121,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("worktreeManager.refresh", refreshAll),
     vscode.commands.registerCommand(
+      "worktreeManager.refreshWorktreeBranch",
+      async () => {
+        await scheduleRefresh();
+        terminalProvider.refresh();
+      },
+    ),
+    vscode.commands.registerCommand(
       "worktreeManager.resetWorktreeExcludes",
       async () => {
         if (!(await resetWorktreeExcludes())) return;

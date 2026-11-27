@@ -41,6 +41,7 @@
     "onView:worktreeManager.terminals",
     "onView:worktreeManager.worktrees",
     "onCommand:worktreeManager.refresh",
+    "onCommand:worktreeManager.refreshWorktreeBranch",
     "onCommand:worktreeManager.resetWorktreeExcludes",
     "onCommand:worktreeManager.showMenu",
     "onCommand:worktreeManager.cloneBareRepository",
@@ -251,6 +252,10 @@
         "title": "Copy Branch"
       },
       {
+        "command": "worktreeManager.refreshWorktreeBranch",
+        "title": "Refresh Branch Info"
+      },
+      {
         "command": "worktreeManager.checkWorktree",
         "title": "Select Worktree"
       },
@@ -404,6 +409,11 @@
         {
           "command": "worktreeManager.copyWorktreeBranch",
           "when": "viewItem == worktree",
+          "group": "navigation"
+        },
+        {
+          "command": "worktreeManager.refreshWorktreeBranch",
+          "when": "view == worktreeManager.worktrees && viewItem == worktree",
           "group": "navigation"
         },
         {
