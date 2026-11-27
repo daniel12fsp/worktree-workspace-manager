@@ -66,6 +66,7 @@
   "main": "./out/extension.js",
   "scripts": {
     "vscode:prepublish": "npm run compile",
+    "vsix": "npx --yes @vscode/vsce package",
     "release:patch": "npm version patch --git-tag-version",
     "release:minor": "npm version minor --git-tag-version",
     "build": "npm run compile",
