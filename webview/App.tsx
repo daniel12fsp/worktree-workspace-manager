@@ -43,6 +43,13 @@ export function App({ initialState }: Props) {
     [vscode],
   );
 
+  const handleTerminalFocus = useCallback(
+    (id: string) => {
+      vscode.postMessage({ type: "terminalFocused", id });
+    },
+    [vscode],
+  );
+
   const handleTerminalResize = useCallback(
     (id: string, cols: number, rows: number) => {
       vscode.postMessage({ type: "resize", id, cols, rows });
@@ -95,6 +102,7 @@ export function App({ initialState }: Props) {
     state.activeSessionId,
     {
       onData: handleTerminalData,
+      onFocus: handleTerminalFocus,
       onResize: handleTerminalResize,
       onSelectAdjacent: handleSelectAdjacent,
       onSnapshot: handleTerminalSnapshot,

@@ -27,6 +27,7 @@ interface CreateTerminalSessionOptions {
   readonly termRef: RefObject<TerminalLike | null>;
   readonly runSearch: (previous: boolean) => void;
   readonly onData: (id: string, data: string | ArrayBuffer) => void;
+  readonly onFocus: (id: string) => void;
   readonly onSelectAdjacent: (direction: -1 | 1) => void;
 }
 
@@ -81,7 +82,12 @@ export function createWebviewTerminalSession(
   );
   term.open(host);
   registerRestoreResponseGuards(session);
-  registerFocusEvents(session, activeSessionIdRef, hasFocusRef);
+  registerFocusEvents(
+    session,
+    activeSessionIdRef,
+    hasFocusRef,
+    options.onFocus,
+  );
   term.onData((data: string) => {
     if (session.forwardingInput) options.onData(id, data);
   });
@@ -133,6 +139,7 @@ function registerFocusEvents(
   session: WebviewTerminalSession,
   activeSessionIdRef: RefObject<string | undefined>,
   hasFocusRef: RefObject<boolean>,
+  onFocus: (id: string) => void,
 ): void {
   const { id, term } = session;
   term.element?.addEventListener("mouseenter", () => {
@@ -140,10 +147,16 @@ function registerFocusEvents(
       focusTerminalNow(term, id, hasFocusRef);
     }
   });
-  term.element?.addEventListener("focusin", () => {
+  term.element?.addEventListener("focusin", (event) => {
     if (activeSessionIdRef.current !== id) return;
     hasFocusRef.current = true;
     updateFocusClasses(true);
+    if (
+      !(event.relatedTarget instanceof Node) ||
+      !term.element?.contains(event.relatedTarget)
+    ) {
+      onFocus(id);
+    }
   });
   term.element?.addEventListener("focusout", () => {
     setTimeout(() => {

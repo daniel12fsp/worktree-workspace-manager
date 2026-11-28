@@ -16,6 +16,12 @@ export abstract class EmbeddedTerminalSessionMessages extends EmbeddedTerminalWe
         this.activeSessionId = id;
         await this.renderSessions();
       },
+      terminalFocused: async () => {
+        const id = String(message.id);
+        if (id !== this.activeSessionId) return;
+        const session = this.sessions.get(id);
+        if (session) await this.refreshBranchOnFocus(session.worktree.path);
+      },
       outputRendered: () => {
         this.terminalOutputRendered(String(message.id));
       },

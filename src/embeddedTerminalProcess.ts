@@ -16,6 +16,7 @@ import {
 import { appendOutputChunk } from "./terminalOutput";
 import { shellActivityWrapper } from "./terminalShellWrapper";
 import { invalidateModelCache } from "./modelHelpers";
+import { invalidateWorkspaceFolderBranch } from "./terminalWorkspaceHelpers";
 
 export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalDelivery {
   protected createSession(
@@ -131,11 +132,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalDelivery {
         appendOutputChunk(session, visibleData);
         this.postTerminalOutput(id, visibleData);
       }
-      if (branchChanged) {
-        invalidateModelCache();
-        this.invalidateWorkspaceStateCache();
-        this.explorerWorktreeChanged.fire();
-      }
+      if (branchChanged) this.invalidateBranchInfo(session.worktree.path);
       if (stateChanged || branchChanged) void this.renderSessions();
     });
     proc.onExit((event) => {
@@ -157,6 +154,13 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalDelivery {
     this.sessions.set(id, session);
     this.addSessionToWorktreeIndex(session);
     return session;
+  }
+
+  protected invalidateBranchInfo(worktreePath: string): void {
+    invalidateWorkspaceFolderBranch(worktreePath);
+    invalidateModelCache();
+    this.invalidateWorkspaceStateCache();
+    this.explorerWorktreeChanged.fire();
   }
 
   protected ensureNodePtySpawnHelperExecutable(): void {

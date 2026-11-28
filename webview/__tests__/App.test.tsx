@@ -540,6 +540,63 @@ describe("App", () => {
     expect(terminal.focus).toHaveBeenCalledOnce();
   });
 
+  it("reports each return of focus to the active terminal without taking input from the find box", () => {
+    const vscode = createMockVsCode();
+    const { container } = renderWithVsCode(twoSessionState("s1"), vscode);
+    const [active, inactive] = vi
+      .mocked(Terminal)
+      .mock.results.map(({ value }) => value);
+    const activeHost = container.querySelector(
+      '[data-session-id="s1"].terminalSession',
+    )!;
+    activeHost.appendChild(active.element);
+    const textarea = active.element.appendChild(
+      document.createElement("textarea"),
+    );
+    const find = screen.getByPlaceholderText("Find in terminal");
+    const messages = vi.mocked(vscode.postMessage);
+    messages.mockClear();
+
+    fireEvent.focusIn(inactive.element);
+    expect(messages).not.toHaveBeenCalled();
+
+    textarea.focus();
+    expect(messages).toHaveBeenCalledExactlyOnceWith({
+      type: "terminalFocused",
+      id: "s1",
+    });
+
+    messages.mockClear();
+    find.focus();
+    fireEvent.focus(window);
+    fireEvent.keyDown(find, { key: "a" });
+    expect(document.activeElement).toBe(find);
+    expect(messages).not.toHaveBeenCalled();
+
+    textarea.focus();
+    expect(messages).toHaveBeenCalledExactlyOnceWith({
+      type: "terminalFocused",
+      id: "s1",
+    });
+
+    messages.mockClear();
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    expect(messages).toHaveBeenCalledExactlyOnceWith({
+      type: "terminalFocused",
+      id: "s1",
+    });
+
+    messages.mockClear();
+    textarea.blur();
+    fireEvent.keyDown(window, { key: "b" });
+    expect(messages).toHaveBeenCalledWith({
+      type: "input",
+      id: "s1",
+      data: "b",
+    });
+  });
+
   it("routes terminal typing without capturing extension text input", async () => {
     let onDataCallback: ((data: string) => void) | undefined;
     mockTerminalOnData.mockImplementation(

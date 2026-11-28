@@ -40,6 +40,12 @@ const mockPtyResize = vi.fn();
 const mockPtyPause = vi.fn();
 const mockPtyResume = vi.fn();
 
+const mockReadBranch = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", () => ({
+  execFile: Object.assign(vi.fn(), {
+    [Symbol.for("nodejs.util.promisify.custom")]: mockReadBranch,
+  }),
+}));
 vi.mock("vscode", () => import("../__mocks__/vscode"));
 vi.mock("node-pty", () => ({
   spawn: vi.fn(() => ({
@@ -916,6 +922,9 @@ describe("EmbeddedTerminalViewProvider", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockReadBranch
+      .mockReset()
+      .mockRejectedValue(new Error("Not a Git worktree"));
     (vscode as any).__resetConfig();
     mockExistsSync.mockReturnValue(false);
     mockStatSync.mockReturnValue({ mode: 0o644 });
@@ -1505,6 +1514,86 @@ describe("EmbeddedTerminalViewProvider", () => {
     }
 
     expect(mockListAllWorktrees).not.toHaveBeenCalled();
+  });
+
+  it("checks the active terminal's worktree on every focus and refreshes changed branch labels", async () => {
+    const repo = {
+      label: "project.git",
+      fsPath: "/repos/project",
+      gitDir: "/repos/project/.bare",
+      configPath: "/repos/project.git",
+    };
+    const worktree = {
+      name: "feat-login",
+      path: "/tmp/feat-login",
+      color: "#fff",
+      colorKey: "project.git/feat-login",
+      branch: "main",
+      repo,
+    };
+    mockListAllWorktrees.mockResolvedValue(new Map([[repo, [worktree]]]));
+    const mockWebview = {
+      onDidReceiveMessage: vi.fn(() => ({ dispose: vi.fn() })),
+      postMessage: vi.fn(async () => true),
+      cspSource: "csp",
+      asWebviewUri: vi.fn((uri: vscode.Uri) => uri),
+    };
+    provider.resolveWebviewView({
+      visible: true,
+      webview: mockWebview,
+    } as any);
+    await provider.openTerminal(worktree);
+    const id = (provider as any).activeSessionId;
+    const focus = (sessionId = id) =>
+      (provider as any).handleWebviewMessage({
+        type: "terminalFocused",
+        id: sessionId,
+      });
+    const explorerListener = vi.fn();
+    provider.onDidChangeExplorerWorktree(explorerListener);
+    mockListAllWorktrees.mockClear();
+    mockWebview.postMessage.mockClear();
+
+    await focus("inactive-session");
+    expect(mockReadBranch).not.toHaveBeenCalled();
+
+    mockReadBranch.mockResolvedValue({ stdout: "main\n" });
+    await focus();
+    expect(mockReadBranch).toHaveBeenCalledWith("git", [
+      "-C",
+      worktree.path,
+      "branch",
+      "--show-current",
+    ]);
+    expect(mockListAllWorktrees).not.toHaveBeenCalled();
+    expect(mockWebview.postMessage).not.toHaveBeenCalled();
+    expect(explorerListener).not.toHaveBeenCalled();
+
+    for (const branch of ["feat/login", undefined]) {
+      mockReadBranch.mockResolvedValue({ stdout: branch ? `${branch}\n` : "" });
+      mockListAllWorktrees.mockResolvedValue(
+        new Map([[repo, [{ ...worktree, branch }]]]),
+      );
+      mockWebview.postMessage.mockClear();
+      await focus();
+      expect(mockWebview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "state",
+          activeSessionId: id,
+          repos: [
+            expect.objectContaining({
+              worktrees: [
+                expect.objectContaining({ branch: branch ?? "detached" }),
+              ],
+            }),
+          ],
+        }),
+      );
+    }
+    expect(mockReadBranch).toHaveBeenCalledTimes(3);
+    expect(explorerListener).toHaveBeenCalledTimes(2);
+    expect(mockListAllWorktrees).toHaveBeenCalledTimes(2);
+    provider.dispose();
   });
 
   it("refreshes terminal and explorer branch labels after a branch marker", async () => {

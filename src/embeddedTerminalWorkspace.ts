@@ -5,6 +5,7 @@ import type { WorkspaceTerminalState } from "./embeddedTerminalTypes";
 import { EmbeddedTerminalProcess } from "./embeddedTerminalProcess";
 import { getCheckedWorktreePaths } from "./workspaceFile";
 import {
+  readWorktreeBranch,
   workspaceFolderRepos,
   workspaceSignature,
 } from "./terminalWorkspaceHelpers";
@@ -63,6 +64,24 @@ export abstract class EmbeddedTerminalWorkspace extends EmbeddedTerminalProcess 
     this.workspaceStatePromise = undefined;
     this.workspaceStatePromiseSignature = undefined;
     this.workspaceStateVersion += 1;
+  }
+
+  protected async refreshBranchOnFocus(fsPath: string): Promise<void> {
+    const branch = await readWorktreeBranch(fsPath);
+    if (branch === null) return;
+
+    const { all, unmanagedWorkspaceFolders } = await this.getWorkspaceState();
+    const target = path.resolve(fsPath);
+    const matches = (worktree: Worktree) =>
+      path.resolve(worktree.path) === target;
+    const worktree =
+      [...all.values()].flat().find(matches) ??
+      unmanagedWorkspaceFolders.find(({ worktree }) => matches(worktree))
+        ?.worktree;
+    if (!worktree || worktree.branch === branch) return;
+
+    this.invalidateBranchInfo(fsPath);
+    await this.renderSessions();
   }
 
   protected async findWorktree(fsPath: string): Promise<Worktree | undefined> {

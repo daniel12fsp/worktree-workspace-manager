@@ -24,7 +24,7 @@ export function useTerminal(
   activeSessionId: string | undefined,
   options: UseTerminalOptions,
 ) {
-  const { onData, onResize, onSelectAdjacent, onSnapshot } = options;
+  const { onData, onFocus, onResize, onSelectAdjacent, onSnapshot } = options;
   const sessionsRef = useRef(new Map<string, WebviewTerminalSession>());
   const pendingWritesRef = useRef(new Map<string, TerminalWriteOperation[]>());
   const termRef = useRef<TerminalLike | null>(null);
@@ -33,13 +33,14 @@ export function useTerminal(
   activeSessionIdRef.current = activeSessionId;
   const onDataRef = useRef(onData);
   onDataRef.current = onData;
+  const onFocusRef = useRef(onFocus);
+  onFocusRef.current = onFocus;
   const onResizeRef = useRef(onResize);
   onResizeRef.current = onResize;
   const onSelectAdjacentRef = useRef(onSelectAdjacent);
   onSelectAdjacentRef.current = onSelectAdjacent;
   const onSnapshotRef = useRef(onSnapshot);
   onSnapshotRef.current = onSnapshot;
-
   const snapshotSession = useCallback(
     (session: WebviewTerminalSession, force = false) => {
       snapshotTerminalSession(session, onSnapshotRef.current, force);
@@ -109,6 +110,9 @@ export function useTerminal(
           runSearch,
           onData: (sessionId, data) => {
             onDataRef.current(sessionId, data);
+          },
+          onFocus: (sessionId) => {
+            onFocusRef.current(sessionId);
           },
           onSelectAdjacent: (direction) => {
             onSelectAdjacentRef.current(direction);
@@ -251,13 +255,22 @@ export function useTerminal(
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") snapshotAll();
     };
+    // VS Code can restore webview focus without changing the focused DOM element.
+    const handleWindowFocus = () => {
+      const session = activeSession();
+      if (session?.term.element?.contains(document.activeElement)) {
+        onFocusRef.current(session.id);
+      }
+    };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", snapshotAll);
+    window.addEventListener("focus", handleWindowFocus);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", snapshotAll);
+      window.removeEventListener("focus", handleWindowFocus);
     };
-  }, [snapshotSession]);
+  }, [activeSession, snapshotSession]);
 
   useEffect(
     () => () => {

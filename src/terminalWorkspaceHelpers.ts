@@ -72,6 +72,19 @@ async function workspaceFolderBranch(
     return workspaceFolderBranchByPath.get(key);
   }
 
+  const branch = (await readWorktreeBranch(fsPath)) ?? undefined;
+  workspaceFolderBranchByPath.set(key, branch);
+  return branch;
+}
+
+export function invalidateWorkspaceFolderBranch(fsPath: string): void {
+  workspaceFolderBranchByPath.delete(path.resolve(fsPath));
+}
+
+/** Undefined means detached HEAD; null means Git could not read the branch. */
+export async function readWorktreeBranch(
+  fsPath: string,
+): Promise<string | undefined | null> {
   try {
     const { stdout } = await execFileAsync("git", [
       "-C",
@@ -79,12 +92,8 @@ async function workspaceFolderBranch(
       "branch",
       "--show-current",
     ]);
-    const branch = stdout.trim();
-    const result = branch && branch !== "HEAD" ? branch : undefined;
-    workspaceFolderBranchByPath.set(key, result);
-    return result;
+    return stdout.trim() || undefined;
   } catch {
-    workspaceFolderBranchByPath.set(key, undefined);
-    return undefined;
+    return null;
   }
 }
