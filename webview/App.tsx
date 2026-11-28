@@ -7,6 +7,7 @@ import { AppLayout } from "./components/AppLayout";
 import { Welcome } from "./components/Welcome";
 import { useAppEffects } from "./hooks/useAppEffects";
 import { webviewProfileMark } from "./performance";
+import { createWorkspaceMessage } from "../src/workspaceMessages";
 
 export interface AppState {
   repos: RepoData[];
@@ -221,7 +222,7 @@ export function App({ initialState }: Props) {
   if (!state.hasWorkspace) {
     return (
       <div className="root">
-        <Welcome message="This feature only works with a workspace." />
+        <Welcome message={createWorkspaceMessage} showCreateWorkspace />
       </div>
     );
   }

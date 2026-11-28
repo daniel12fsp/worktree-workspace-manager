@@ -1,6 +1,6 @@
 {
   // Press F5 to run this extension in an Extension Development Host.
-  // The pre-launch task creates a workspace with local Git fixtures.
+  // The default and zsh configurations open a workspace with local Git fixtures.
   "version": "0.2.0",
   "configurations": [
     {
@@ -10,6 +10,18 @@
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}",
         "${workspaceFolder}/.vscode/.worktree-manager-dev.code-workspace"
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "prepare-extension-host"
+    },
+    {
+      "name": "Run Worktree Manager Extension (No Workspace)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        // Open a loose file to prevent VS Code from restoring the last debug workspace.
+        "${workspaceFolder}/.vscode/.dev-fixtures/be-project/README.md"
       ],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       "preLaunchTask": "prepare-extension-host"

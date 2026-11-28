@@ -2012,6 +2012,10 @@ describe("EmbeddedTerminalViewProvider", () => {
     } as any;
     provider.resolveWebviewView(mockView);
     await messageHandler!({ type: "openMenu" });
+    await messageHandler!({ type: "createWorkspace" });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      "worktreeManager.createWorkspace",
+    );
     await messageHandler!({ type: "refreshWorktreeBranch" });
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       "worktreeManager.refreshWorktreeBranch",
@@ -3632,7 +3636,9 @@ describe("EmbeddedTerminalViewProvider", () => {
       type: "setExplorerWorktree",
       path: "/tmp/feat-login",
     });
-    expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      "Focusing a worktree requires a VS Code workspace (.code-workspace). Choose File → Save Workspace As… and try again.",
+    );
   });
 
   it("checkWorktree shows error for missingFolders", async () => {

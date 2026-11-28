@@ -7,6 +7,7 @@ import { log, logError } from "./logger";
 import { profileAsync } from "./performance";
 import { checkWorktreeInLiveWorkspace } from "./workspaceFile";
 import { resolveTerminalFilePath } from "./terminalEnvironment";
+import { focusRequiresWorkspaceMessage } from "./workspaceMessages";
 
 export abstract class EmbeddedTerminalActions extends EmbeddedTerminalRender {
   protected async openExternalLink(href: string): Promise<void> {
@@ -97,9 +98,7 @@ export abstract class EmbeddedTerminalActions extends EmbeddedTerminalRender {
               );
             }
           } else if (result === "noWorkspaceFile") {
-            void vscode.window.showErrorMessage(
-              "Select Worktree requires an open workspace",
-            );
+            void vscode.window.showErrorMessage(focusRequiresWorkspaceMessage);
           } else if (result === "missingFolders") {
             void vscode.window.showErrorMessage(
               "Workspace file must contain a folders array",

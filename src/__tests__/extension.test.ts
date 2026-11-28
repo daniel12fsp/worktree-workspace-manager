@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import { checkWorktree } from "../extensionCommands";
+import { checkWorktreeInLiveWorkspace } from "../workspaceFile";
 import {
   shellQuote,
   inferRepositoryRootName,
@@ -83,6 +85,49 @@ describe("terminal keyboard commands", () => {
     );
     expect(commandIds).toContain("worktreeManager.selectNextEmbeddedTerminal");
   });
+});
+
+it("registers workspace creation and shows a non-modal notification on empty startup", async () => {
+  const vscode = await import("vscode");
+  vi.mocked(vscode.commands.registerCommand).mockClear();
+  vi.mocked(vscode.window.showInformationMessage).mockClear();
+
+  activate({ subscriptions: [] } as any);
+
+  expect(vscode.commands.registerCommand).toHaveBeenCalledWith(
+    "worktreeManager.createWorkspace",
+    expect.any(Function),
+  );
+  expect(vscode.window.showInformationMessage).toHaveBeenCalledExactlyOnceWith(
+    "Keep Explorer and Search focused on your selected worktree. Worktree Focus requires a VS Code workspace to hide inactive worktrees.",
+    { title: "Create & Open Workspace" },
+    { title: "Not Now" },
+  );
+});
+
+it("explains how to save a workspace before focusing a worktree", async () => {
+  const vscode = await import("vscode");
+  vi.mocked(vscode.window.showErrorMessage).mockClear();
+  vi.mocked(checkWorktreeInLiveWorkspace).mockResolvedValueOnce(
+    "noWorkspaceFile",
+  );
+
+  await checkWorktree({
+    repo: {
+      configPath: "/repos/project",
+      fsPath: "/repos/project",
+      gitDir: "/repos/project/.bare",
+      label: "project",
+    },
+    path: "/repos/project/main",
+    name: "main",
+    color: "#fff",
+    colorKey: "project/main",
+  });
+
+  expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+    "Focusing a worktree requires a VS Code workspace (.code-workspace). Choose File → Save Workspace As… and try again.",
+  );
 });
 
 it("registers the reset command", async () => {

@@ -150,7 +150,7 @@ describe("App", () => {
     };
   });
 
-  it("shows welcome message when no workspace", () => {
+  it("offers to create a workspace when none is open", () => {
     const state: AppState = {
       repos: [],
       activeSessionId: undefined,
@@ -159,10 +159,19 @@ describe("App", () => {
       home: "/home/user",
       loadingWorktrees: new Set(),
     };
-    renderWithVsCode(state);
+    const vscode = createMockVsCode();
+    renderWithVsCode(state, vscode);
     expect(
-      screen.getByText("This feature only works with a workspace."),
+      screen.getByText(
+        "Keep Explorer and Search focused on your selected worktree. Worktree Focus requires a VS Code workspace to hide inactive worktrees.",
+      ),
     ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create & Open Workspace" }),
+    );
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      type: "createWorkspace",
+    });
   });
 
   it("does not post webview render telemetry by default", () => {
@@ -181,6 +190,16 @@ describe("App", () => {
     expect(vscode.postMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "webviewRender" }),
     );
+  });
+
+  it("keeps the regular welcome state when a workspace is open", () => {
+    renderWithVsCode({ ...twoSessionState("s1"), repos: [] });
+    expect(
+      screen.getByText("No bare repository workspace folders yet."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Create & Open Workspace" }),
+    ).toBeNull();
   });
 
   it("counts queued writes and mounted rows on demand, including hidden xterms", () => {

@@ -6,6 +6,7 @@ import { EmbeddedTerminalViewProvider } from "./embeddedTerminalView";
 import { log, logError } from "./logger";
 import { closeEditorsOutsideWorktree } from "./editorTabs";
 import { checkWorktreeInLiveWorkspace } from "./workspaceFile";
+import { focusRequiresWorkspaceMessage } from "./workspaceMessages";
 import { profileAsync } from "./performance";
 import {
   BareRepository,
@@ -73,9 +74,7 @@ export async function checkWorktree(worktreeInput?: Worktree): Promise<void> {
             "Updated Search/exclude settings, but VS Code cannot hide inactive worktrees that are top-level workspace folders without changing workspace folders.",
           );
         } else if (result === "noWorkspaceFile") {
-          void vscode.window.showErrorMessage(
-            "This feature only works with a workspace.",
-          );
+          void vscode.window.showErrorMessage(focusRequiresWorkspaceMessage);
         } else if (result === "missingFolders") {
           void vscode.window.showErrorMessage(
             "Workspace file must contain a folders array",

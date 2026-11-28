@@ -11,6 +11,7 @@ import {
   configuredWebviewRenderTelemetry,
 } from "./terminalEnvironment";
 import { workspaceFolderDisplayName } from "./terminalWorkspaceHelpers";
+import { hasOpenWorkspace } from "./workspaceSetup";
 
 export abstract class EmbeddedTerminalRender extends EmbeddedTerminalWorkspace {
   protected renderSessions(): Promise<void> {
@@ -44,10 +45,7 @@ export abstract class EmbeddedTerminalRender extends EmbeddedTerminalWorkspace {
           return;
         }
         try {
-          const hasWorkspace = Boolean(
-            vscode.workspace.workspaceFile ??
-            vscode.workspace.workspaceFolders?.length,
-          );
+          const hasWorkspace = hasOpenWorkspace();
           const { all, activeWorkspaceFolders, unmanagedWorkspaceFolders } =
             await this.getWorkspaceState();
           const repos = [

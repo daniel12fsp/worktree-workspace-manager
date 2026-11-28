@@ -211,6 +211,7 @@ export const window = {
   showQuickPick: vi.fn(asyncUndefined),
   showInputBox: vi.fn(asyncUndefined),
   showOpenDialog: vi.fn(asyncUndefined),
+  showSaveDialog: vi.fn(asyncUndefined),
   showInformationMessage: vi.fn(asyncUndefined),
   showWarningMessage: vi.fn(asyncUndefined),
   showErrorMessage: vi.fn(asyncUndefined),

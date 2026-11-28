@@ -29,6 +29,7 @@ import { menuItems } from "./extensionMenu";
 import { registerTerminalCommands } from "./extensionTerminalCommands";
 import { hideBareRepositoryFolders } from "./workspaceFile";
 import { resetWorktreeExcludes } from "./resetWorktreeExcludes";
+import { registerWorkspaceSetup } from "./workspaceSetup";
 
 export function activate(context: vscode.ExtensionContext): void {
   profileMark("extension.activate");
@@ -283,6 +284,8 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand(choice.command);
     }),
   );
+
+  context.subscriptions.push(registerWorkspaceSetup());
 }
 
 export * from "./extensionUtils";

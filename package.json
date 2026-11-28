@@ -40,6 +40,7 @@
     "onStartupFinished",
     "onView:worktreeManager.terminals",
     "onView:worktreeManager.worktrees",
+    "onCommand:worktreeManager.createWorkspace",
     "onCommand:worktreeManager.refresh",
     "onCommand:worktreeManager.refreshWorktreeBranch",
     "onCommand:worktreeManager.resetWorktreeExcludes",
@@ -211,6 +212,11 @@
     },
     "commands": [
       {
+        "command": "worktreeManager.createWorkspace",
+        "title": "Create & Open Workspace",
+        "category": "Worktree Manager"
+      },
+      {
         "command": "worktreeManager.refresh",
         "title": "Refresh"
       },
@@ -338,6 +344,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "worktreeManager.createWorkspace",
+          "when": "workbenchState == empty"
+        }
+      ],
       "view/title": [
         {
           "command": "worktreeManager.refresh",

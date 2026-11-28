@@ -41,7 +41,7 @@ my-project/
 
 Requirements: VS Code 1.90+ and `git` on your `PATH`.
 
-1. Open a `.code-workspace` workspace.
+1. Open a `.code-workspace` workspace. In an empty VS Code window, choose **Create & Open Workspace** in the bottom-right startup notification or the **Terminals by Worktree** view, select your project folder, and save the workspace file. VS Code opens it in the current window.
 2. Open the Command Palette and run **Worktree Manager: Show Menu**.
 3. Choose **Clone Git Repository…** or **Add Existing Git Repository…**.
 4. Run the generated terminal commands when prompted.
@@ -173,7 +173,7 @@ the terminal history even though each update clears and redraws the viewport.
 
 ## Notes
 
-- A `.code-workspace` file is recommended for focus mode. The active selection is saved in that file. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
+- Focus mode requires a VS Code workspace, not just an open folder. If you opened a folder, choose **File → Save Workspace As…**. The active selection is saved in the workspace file. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
 - Use **Worktree Manager: Reset Worktree Excludes** from the Command Palette or **Reset Worktree Excludes…** from the Worktree Manager menu to clear focus exclusions and the saved selection without changing workspace folders or unrelated exclusions.
 - Git remains the source of truth; the extension does not maintain a separate worktree database.
 - This extension is designed for bare-repo + worktree workflows, not normal single-folder repos.
@@ -190,6 +190,12 @@ Fixtures are generated under `.vscode/.dev-fixtures/`. Open `README.md` at eithe
 - `test`: an empty folder with no Git metadata.
 
 To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the fixtures or switch from an older fixture layout, close the Development Host and move `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` aside (or delete them if you do not need any local changes), then press **F5** again.
+
+### Test startup without a workspace
+
+1. Close any existing Extension Development Host. In **Run and Debug**, select **Run Worktree Manager Extension (No Workspace)** and press **F5**. The host opens the generated `.vscode/.dev-fixtures/be-project/README.md` as a standalone file, with no folder or workspace open. This leaves the original project files untouched.
+2. Check that the bottom-right notification explains why Worktree Focus needs a workspace. It should offer **Create & Open Workspace** and **Not Now** without blocking the editor. Select **Not Now** or dismiss it with **×**, then open **Terminals by Worktree** and confirm that **Create & Open Workspace** is still available.
+3. Select **Create & Open Workspace**, pick `.vscode/.dev-fixtures/be-project`, and save a new `.code-workspace` file inside `.vscode/.dev-fixtures/` so it stays out of Git. The same window should open the new workspace without showing the startup notification again.
 
 ### Reproduce the missing command name on Linux
 

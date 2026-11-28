@@ -11,6 +11,7 @@ import {
   configuredWebviewRenderTelemetry,
   numberOrUndefined,
 } from "./terminalEnvironment";
+import { createWorkspaceCommand } from "./workspaceSetup";
 
 function profileCount(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
@@ -113,6 +114,9 @@ export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalAc
           sampled: Boolean(message.sampled),
           durationMs: numberOrUndefined(message.durationMs),
         });
+      },
+      createWorkspace: async () => {
+        await vscode.commands.executeCommand(createWorkspaceCommand);
       },
       openMenu: async () => {
         await vscode.commands.executeCommand("worktreeManager.showMenu");
