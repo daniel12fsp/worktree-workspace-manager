@@ -230,7 +230,7 @@ export function App({ initialState }: Props) {
   if (!state.repos.length) {
     return (
       <div className="root">
-        <Welcome message="No bare repository workspace folders yet." />
+        <Welcome message="No workspace folders yet." />
       </div>
     );
   }

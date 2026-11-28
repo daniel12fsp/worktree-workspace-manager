@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { type BareRepository, type Worktree } from "./model";
+import { registeredRepositoryPaths } from "./repositoryRegistry";
 
 const execFileAsync = promisify(execFile);
 const workspaceFolderBranchByPath = new Map<string, string | undefined>();
@@ -10,6 +11,7 @@ const workspaceFolderBranchByPath = new Map<string, string | undefined>();
 export function workspaceSignature(): string {
   return JSON.stringify({
     workspaceFile: vscode.workspace.workspaceFile?.fsPath,
+    registered: registeredRepositoryPaths(),
     folders: (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
       name: folder.name,
       path: folder.uri.fsPath,

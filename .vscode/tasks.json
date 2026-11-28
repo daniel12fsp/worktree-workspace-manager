@@ -24,6 +24,23 @@
       "problemMatcher": []
     },
     {
+      "label": "prepare-mixed-worktree-fixtures",
+      "type": "process",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/scripts/prepare-dev-workspace.js",
+        "--mixed-worktrees"
+      ],
+      "presentation": { "reveal": "silent", "panel": "shared", "close": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "prepare-mixed-worktree-host",
+      "dependsOn": ["prepare-mixed-worktree-fixtures", "compile"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
       "label": "test",
       "type": "npm",
       "script": "test",

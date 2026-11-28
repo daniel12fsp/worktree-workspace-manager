@@ -13,6 +13,24 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 
+function copyFixtureScripts(temp: string) {
+  const source = path.resolve(__dirname, "../../scripts");
+  for (const fixture of ["dev-fixtures", "prepare-dev-workspace.js"]) {
+    cpSync(path.join(source, fixture), path.join(temp, "scripts", fixture), {
+      recursive: true,
+    });
+  }
+  return (...args: string[]) =>
+    execFileSync(
+      process.execPath,
+      [path.join(temp, "scripts/prepare-dev-workspace.js"), ...args],
+      { stdio: "pipe" },
+    );
+}
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+
 it("seeds the development workspace and preserves local edits on relaunch", () => {
   const temp = mkdtempSync(path.join(tmpdir(), "wtwm-dev-"));
   try {
@@ -21,26 +39,7 @@ it("seeds the development workspace and preserves local edits on relaunch", () =
     const template = "worktree-manager-dev.code-workspace";
     mkdirSync(vscode);
     cpSync(path.join(source, ".vscode", template), path.join(vscode, template));
-    for (const fixture of ["dev-fixtures", "prepare-dev-workspace.js"]) {
-      cpSync(
-        path.join(source, "scripts", fixture),
-        path.join(temp, "scripts", fixture),
-        {
-          recursive: true,
-        },
-      );
-    }
-
-    const prepare = () =>
-      execFileSync(
-        process.execPath,
-        [path.join(temp, "scripts/prepare-dev-workspace.js")],
-        {
-          stdio: "pipe",
-        },
-      );
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+    const prepare = copyFixtureScripts(temp);
     const fixtures = path.join(vscode, ".dev-fixtures");
     prepare();
 
@@ -90,6 +89,59 @@ it("seeds the development workspace and preserves local edits on relaunch", () =
     expect(readFileSync(editedGuide, "utf8")).toBe("local guide edit\n");
     expect(readFileSync(missingGuide, "utf8")).toContain("be-1/server.js");
     expect(readFileSync(workspace, "utf8")).toBe("{}\n");
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("seeds an isolated mixed workspace with a stable first root and preserves it on relaunch", () => {
+  const temp = mkdtempSync(path.join(tmpdir(), "wtwm-mixed-"));
+  try {
+    const prepare = copyFixtureScripts(temp);
+    prepare("--mixed-worktrees");
+    const fixtures = path.join(temp, ".vscode/.dev-fixtures");
+    const mixed = path.join(fixtures, "mixed-worktrees");
+    const workspace = path.join(mixed, "mixed-worktrees.code-workspace");
+    const settings = JSON.parse(readFileSync(workspace, "utf8"));
+    expect(settings.folders.map(({ path }: { path: string }) => path)).toEqual([
+      "anchor",
+      "regular-project",
+      "regular-feature",
+      "be-project",
+    ]);
+    expect(existsSync(path.join(mixed, "anchor/.git"))).toBe(false);
+    expect(
+      readFileSync(path.join(mixed, "anchor/README.md"), "utf8"),
+    ).toContain("Validate mixed worktrees");
+    const main = path.join(mixed, "regular-project");
+    const feature = path.join(mixed, "regular-feature");
+    expect(git(main, "rev-parse", "--is-bare-repository")).toBe("false");
+    expect(git(main, "status", "--porcelain")).toBe("");
+    expect(git(main, "branch", "--show-current")).toBe("main");
+    expect(git(feature, "branch", "--show-current")).toBe("feature");
+    expect(git(main, "worktree", "list", "--porcelain")).toContain(
+      "branch refs/heads/feature",
+    );
+    expect(git(main, "branch", "--list", "local-only")).toBe("local-only");
+    expect(git(main, "tag", "--list")).toBe("fixture-v1");
+    expect(
+      git(
+        path.join(mixed, "be-project"),
+        "--git-dir=.bare",
+        "worktree",
+        "list",
+        "--porcelain",
+      ),
+    ).toContain("\nbare\n");
+    expect(existsSync(path.join(fixtures, "main"))).toBe(false);
+
+    writeFileSync(workspace, "{}\n");
+    writeFileSync(path.join(feature, "README.md"), "local edit\n");
+    prepare("--mixed-worktrees");
+    expect(readFileSync(workspace, "utf8")).toBe("{}\n");
+    expect(readFileSync(path.join(feature, "README.md"), "utf8")).toBe(
+      "local edit\n",
+    );
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

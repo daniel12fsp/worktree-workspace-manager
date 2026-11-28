@@ -3,18 +3,21 @@ import { EmbeddedTerminalViewProvider } from "./embeddedTerminalView";
 import { disposeLogger, log, logError } from "./logger";
 import { profileAsync, profileMark } from "./performance";
 import { createRefreshCoordinator } from "./refreshCoordinator";
-import { BareRepository, Worktree, invalidateModelCache } from "./model";
-
+import {
+  BareRepository,
+  Worktree,
+  invalidateModelCache,
+  isMainCheckout,
+} from "./model";
 import { RepoNode, WorktreeNode, WorktreeProvider } from "./worktreeView";
 import {
   addWorktree,
-  addExistingBareRepository,
   checkWorktree,
   cloneBareRepository,
-  transformInBareGit,
   ensureWorkspaceForConfigurationFeature,
   updateWorktreeViewContexts,
 } from "./extensionCommands";
+import { registerRepositoryCommands } from "./extensionRepositoryCommands";
 import {
   removeBareRepository,
   copyRepositoryPath,
@@ -30,6 +33,7 @@ import { registerTerminalCommands } from "./extensionTerminalCommands";
 import { hideBareRepositoryFolders } from "./workspaceFile";
 import { resetWorktreeExcludes } from "./resetWorktreeExcludes";
 import { registerWorkspaceSetup } from "./workspaceSetup";
+import { repositoryPathsSetting } from "./repositoryRegistry";
 
 export function activate(context: vscode.ExtensionContext): void {
   profileMark("extension.activate");
@@ -110,7 +114,8 @@ export function activate(context: vscode.ExtensionContext): void {
       } else if (
         event.affectsConfiguration("files.exclude") ||
         event.affectsConfiguration("search.exclude") ||
-        event.affectsConfiguration("worktreeManager.activeWorktreePaths")
+        event.affectsConfiguration("worktreeManager.activeWorktreePaths") ||
+        event.affectsConfiguration(repositoryPathsSetting)
       ) {
         refreshAll();
         terminalProvider.refresh();
@@ -191,20 +196,7 @@ export function activate(context: vscode.ExtensionContext): void {
         refreshAll();
       },
     ),
-    vscode.commands.registerCommand(
-      "worktreeManager.addExistingBareRepository",
-      async () => {
-        await addExistingBareRepository();
-        refreshAll();
-      },
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.transformInBareGit",
-      async (repoPath?: string) => {
-        await transformInBareGit(repoPath);
-        refreshAll();
-      },
-    ),
+    ...registerRepositoryCommands(),
     vscode.commands.registerCommand(
       "worktreeManager.removeWorktree",
       async (node?: WorktreeNode | { worktree?: Worktree }) => {
@@ -270,7 +262,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("worktreeManager.showMenu", async () => {
       log("bottom menu opened");
       const choice = await vscode.window.showQuickPick(
-        menuItems(Boolean(selectedWorktree)),
+        menuItems(
+          Boolean(selectedWorktree),
+          selectedWorktree?.repo.kind === "regular" &&
+            isMainCheckout(selectedWorktree),
+          selectedRepo?.kind === "regular" ? selectedRepo.fsPath : undefined,
+        ),
         { placeHolder: "Worktree Workspace" },
       );
       if (!choice) {
@@ -281,13 +278,15 @@ export function activate(context: vscode.ExtensionContext): void {
         label: choice.label,
         command: choice.command,
       });
-      await vscode.commands.executeCommand(choice.command);
+      await vscode.commands.executeCommand(
+        choice.command,
+        ...(choice.args ?? []),
+      );
     }),
   );
 
   context.subscriptions.push(registerWorkspaceSetup());
 }
-
 export * from "./extensionUtils";
 export { menuItems } from "./extensionMenu";
 export {

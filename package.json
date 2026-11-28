@@ -1,7 +1,7 @@
 {
   "name": "worktree-workspace-manager",
   "displayName": "Worktree Workspace Manager",
-  "description": "Group terminals by git worktree, switch branches in one click, and auto-tidy editors from a single tree — built for bare-repo + worktree workflows.",
+  "description": "Group terminals by git worktree, switch branches in one click, and auto-tidy editors from a single tree — works with bare and regular Git repositories.",
   "version": "0.0.12",
   "publisher": "daniel12fsp",
   "author": "Daniel Pereira <daniel12fsp@yahoo.com.br>",
@@ -149,6 +149,15 @@
           "default": false,
           "description": "Enable performance.mark/performance.measure instrumentation and profile duration logs for Worktree Manager hot paths."
         },
+        "worktreeManager.focusedRepositoryPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "description": "Local Git repository roots to keep in Worktree Manager after hiding their Explorer folders. Managed by Worktree Manager."
+        },
         "worktreeManager.activeWorktreePaths": {
           "type": "array",
           "items": {
@@ -243,7 +252,8 @@
       },
       {
         "command": "worktreeManager.transformInBareGit",
-        "title": "Transform in Bare Git"
+        "title": "Create Bare Copy…",
+        "category": "Worktree Manager"
       },
       {
         "command": "worktreeManager.copyRepositoryPath",
@@ -348,6 +358,10 @@
         {
           "command": "worktreeManager.createWorkspace",
           "when": "workbenchState == empty"
+        },
+        {
+          "command": "worktreeManager.transformInBareGit",
+          "when": "worktreeManager.hasRegularRepositories"
         }
       ],
       "view/title": [
@@ -395,17 +409,17 @@
         },
         {
           "command": "worktreeManager.checkWorktree",
-          "when": "view == worktreeManager.worktrees && viewItem == worktree",
+          "when": "view == worktreeManager.worktrees && viewItem =~ /^worktree/",
           "group": "inline"
         },
         {
           "command": "worktreeManager.openTerminalHere",
-          "when": "viewItem == worktree",
+          "when": "viewItem =~ /^worktree/",
           "group": "inline"
         },
         {
           "command": "worktreeManager.changeColor",
-          "when": "viewItem == worktree",
+          "when": "viewItem =~ /^worktree/",
           "group": "navigation"
         },
         {
@@ -415,22 +429,22 @@
         },
         {
           "command": "worktreeManager.copyWorktreePath",
-          "when": "viewItem == worktree",
+          "when": "viewItem =~ /^worktree/",
           "group": "navigation"
         },
         {
           "command": "worktreeManager.copyWorktreeBranch",
-          "when": "viewItem == worktree",
+          "when": "viewItem =~ /^worktree/",
           "group": "navigation"
         },
         {
           "command": "worktreeManager.refreshWorktreeBranch",
-          "when": "view == worktreeManager.worktrees && viewItem == worktree",
+          "when": "view == worktreeManager.worktrees && viewItem =~ /^worktree/",
           "group": "navigation"
         },
         {
           "command": "worktreeManager.killWorktreeTerminals",
-          "when": "viewItem == worktree",
+          "when": "viewItem =~ /^worktree/",
           "group": "terminals"
         }
       ]

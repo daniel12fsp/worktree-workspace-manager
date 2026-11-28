@@ -6,7 +6,10 @@ import { EmbeddedTerminalViewProvider } from "./embeddedTerminalView";
 import { log, logError } from "./logger";
 import { closeEditorsOutsideWorktree } from "./editorTabs";
 import { checkWorktreeInLiveWorkspace } from "./workspaceFile";
-import { focusRequiresWorkspaceMessage } from "./workspaceMessages";
+import {
+  firstWorkspaceFolderMessage,
+  focusRequiresWorkspaceMessage,
+} from "./workspaceMessages";
 import { profileAsync } from "./performance";
 import {
   BareRepository,
@@ -17,7 +20,6 @@ import {
 const execFileAsync = promisify(execFile);
 import {
   bareCloneSetupScript,
-  existingBareRepositoryScript,
   inferRepositoryRootName,
   defaultWorktreeParent,
 } from "./extensionUtils";
@@ -34,6 +36,11 @@ export async function updateWorktreeViewContexts(): Promise<void> {
     "setContext",
     "worktreeManager.hasRepositories",
     hasWorkspace && repos.length > 0,
+  );
+  await vscode.commands.executeCommand(
+    "setContext",
+    "worktreeManager.hasRegularRepositories",
+    repos.some(({ kind }) => kind === "regular"),
   );
 }
 export async function checkWorktree(worktreeInput?: Worktree): Promise<void> {
@@ -73,6 +80,8 @@ export async function checkWorktree(worktreeInput?: Worktree): Promise<void> {
           void vscode.window.showWarningMessage(
             "Updated Search/exclude settings, but VS Code cannot hide inactive worktrees that are top-level workspace folders without changing workspace folders.",
           );
+        } else if (result === "firstWorkspaceFolder") {
+          void vscode.window.showWarningMessage(firstWorkspaceFolderMessage);
         } else if (result === "noWorkspaceFile") {
           void vscode.window.showErrorMessage(focusRequiresWorkspaceMessage);
         } else if (result === "missingFolders") {
@@ -152,11 +161,12 @@ export async function addWorktree(repoInput?: BareRepository): Promise<void> {
     prompt: "Worktree path",
     value: defaultPath,
   });
-  const worktreePath = worktreePathInput?.trim();
-  if (!worktreePath) return;
+  const pathInput = worktreePathInput?.trim();
+  if (!pathInput) return;
+  const worktreePath = path.resolve(defaultWorktreeParent(repo), pathInput);
   if (await localBranchExists(repo, branch)) {
     await runGit(
-      ["--git-dir", repo.gitDir, "worktree", "add", worktreePath, branch],
+      ["--git-dir", repo.gitDir, "worktree", "add", "--", worktreePath, branch],
       `Added ${branch}`,
     );
     invalidateModelCache();
@@ -179,6 +189,7 @@ export async function addWorktree(repoInput?: BareRepository): Promise<void> {
       "add",
       "-b",
       branch,
+      "--",
       worktreePath,
       "HEAD",
     ],
@@ -197,33 +208,6 @@ export function ensureWorkspaceForConfigurationFeature(): boolean {
   );
   return false;
 }
-export async function addExistingBareRepository(): Promise<void> {
-  const folderChoice = await vscode.window.showOpenDialog({
-    canSelectFiles: false,
-    canSelectFolders: true,
-    canSelectMany: false,
-    openLabel: "Add Git Repository",
-    title: "Choose an existing git repository folder",
-  });
-  const repoPath = folderChoice?.[0]?.fsPath;
-  if (!repoPath) return;
-  await transformInBareGit(repoPath);
-}
-export async function transformInBareGit(repoPath?: string): Promise<void> {
-  if (!repoPath) return;
-  const script = existingBareRepositoryScript(repoPath);
-  const document = await vscode.workspace.openTextDocument({
-    content: script,
-    language: "shellscript",
-  });
-  await vscode.window.showTextDocument(document);
-
-  log("transform in bare git commands opened", { repoPath });
-  void vscode.window.showInformationMessage(
-    "Transform in Bare Git commands opened. Run them in a terminal.",
-  );
-}
-
 export async function cloneBareRepository(): Promise<void> {
   log("clone bare repository invoked");
   const remoteUrlInput = await vscode.window.showInputBox({

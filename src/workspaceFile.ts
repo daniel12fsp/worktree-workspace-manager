@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as vscode from "vscode";
 import { parse, type ParseError } from "jsonc-parser";
-import { type Worktree, listAllWorktrees } from "./model";
+import { type BareRepository, type Worktree, listAllWorktrees } from "./model";
 import { log, logError } from "./logger";
 import {
   buildManagedBlock,
@@ -20,12 +20,14 @@ import {
   hasWorkspaceFile,
 } from "./workspaceExcludes";
 import { updateWorkspaceFolderVisibility } from "./workspaceFolderVisibility";
+import { showRegularWorktree } from "./regularWorkspaceVisibility";
 
 export type CheckWorktreeResult =
   | "updated"
   | "noWorkspaceFile"
   | "missingFolders"
   | "rootFoldersCannotBeHidden"
+  | "firstWorkspaceFolder"
   | "failed";
 
 export async function hideBareRepositoryFolders(): Promise<void> {
@@ -49,18 +51,32 @@ export async function checkWorktreeInLiveWorkspace(
 
   const all = await listAllWorktrees();
   const previousActivePaths = [...(await getCheckedWorktreePaths())];
+  if (target.repo.kind === "regular") {
+    return checkRegularWorktree(target, all, folders, previousActivePaths);
+  }
+
   const targetRepoKey = repoKey(target);
   const targetPath = normalizePath(target.path);
-  const selected = new Set<string>();
+  const bare = new Map([...all].filter(([repo]) => repo.kind !== "regular"));
+  const regularPaths = new Set(
+    [...all]
+      .filter(([repo]) => repo.kind === "regular")
+      .flatMap(([, worktrees]) =>
+        worktrees.map(({ path }) => normalizePath(path)),
+      ),
+  );
+  const selected = new Set(
+    previousActivePaths.filter((path) => regularPaths.has(path)),
+  );
 
   log("check worktree in live workspace: choosing selected worktrees", {
     target: target.name,
     targetPath,
     previousActivePaths,
-    repoCount: all.size,
+    repoCount: bare.size,
   });
 
-  for (const [repo, worktrees] of all) {
+  for (const [repo, worktrees] of bare) {
     const active = chooseActiveWorktree(
       worktrees,
       previousActivePaths,
@@ -84,14 +100,14 @@ export async function checkWorktreeInLiveWorkspace(
     selected: [...selected],
   });
 
-  await applyWorktreeExcludes(all, selected);
+  await applyWorktreeExcludes(bare, selected);
 
   const workspaceRootPaths = await updateWorkspaceFolderVisibility(
-    all,
+    bare,
     selected,
     folders,
   );
-  const hasHiddenWorkspaceRoot = [...all.values()]
+  const hasHiddenWorkspaceRoot = [...bare.values()]
     .flat()
     .some(
       (worktree) =>
@@ -111,6 +127,30 @@ export async function checkWorktreeInLiveWorkspace(
     result,
   });
   return result;
+}
+
+async function checkRegularWorktree(
+  target: Worktree,
+  all: Map<BareRepository, Worktree[]>,
+  folders: readonly vscode.WorkspaceFolder[],
+  previousActivePaths: string[],
+): Promise<CheckWorktreeResult> {
+  const targetPath = normalizePath(target.path);
+  const entry = [...all].find(([repo]) => repo.gitDir === target.repo.gitDir);
+  if (!entry) return "failed";
+  const [, worktrees] = entry;
+  const current = worktrees.find(
+    (worktree) => normalizePath(worktree.path) === targetPath,
+  );
+  if (!current) return "failed";
+  const result = await showRegularWorktree(current, worktrees, folders);
+  if (result !== "updated") return result;
+  const selected = new Set(previousActivePaths);
+  for (const worktree of worktrees)
+    selected.delete(normalizePath(worktree.path));
+  selected.add(targetPath);
+  await applyWorktreeExcludes(new Map([entry]), selected);
+  return "updated";
 }
 
 export async function checkWorktreeInWorkspaceFile(

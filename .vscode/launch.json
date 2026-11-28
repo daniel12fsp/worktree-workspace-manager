@@ -15,6 +15,17 @@
       "preLaunchTask": "prepare-extension-host"
     },
     {
+      "name": "Run Worktree Manager Extension (Mixed Worktrees)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}/.vscode/.dev-fixtures/mixed-worktrees/mixed-worktrees.code-workspace"
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "prepare-mixed-worktree-host"
+    },
+    {
       "name": "Run Worktree Manager Extension (Fixture Folder)",
       "type": "extensionHost",
       "request": "launch",

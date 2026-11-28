@@ -119,6 +119,7 @@ describe("RepoNode", () => {
 
     expect(screen.getByText("Add Worktree…")).toBeTruthy();
     expect(screen.getByText("Copy Git Repository Path")).toBeTruthy();
+    expect(screen.queryByText("Create Bare Copy…")).toBeNull();
     expect(screen.getByText("Remove Git Repository")).toBeTruthy();
     expect(screen.getByText("Close All Terminals")).toBeTruthy();
   });
@@ -152,8 +153,27 @@ describe("RepoNode", () => {
 
     expect(screen.queryByText("Add Worktree…")).toBeNull();
     expect(screen.queryByText("Remove Git Repository")).toBeNull();
-    expect(screen.getByText("Transform in Bare Git")).toBeTruthy();
+    expect(screen.queryByText("Create Bare Copy…")).toBeNull();
     expect(screen.getByText("Copy Folder Path")).toBeTruthy();
+  });
+
+  it("offers an optional bare copy for regular repositories", () => {
+    const vscode = createMockVsCode();
+    renderWithVsCode(
+      <RepoNode
+        repo={{ ...repo, kind: "regularRepo" }}
+        collapsed={true}
+        onToggle={vi.fn()}
+      />,
+      vscode,
+    );
+    fireEvent.contextMenu(screen.getByText(/project\.git/));
+    expect(screen.getByText("Add Worktree…")).toBeTruthy();
+    fireEvent.click(screen.getByText("Create Bare Copy…"));
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      type: "transformInBareGit",
+      path: repo.path,
+    });
   });
 
   it("renders plus button for workspace folder repos", () => {
@@ -177,6 +197,29 @@ describe("RepoNode", () => {
 describe("WorktreeNode", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+  });
+
+  it("offers Explorer selection but not deletion for the main checkout", () => {
+    const vscode = createMockVsCode();
+    renderWithVsCode(
+      <WorktreeNode
+        repoLabel="project"
+        worktree={{ ...worktree, mainCheckout: true }}
+        collapsed={true}
+        onToggle={vi.fn()}
+        onCreateTerminal={vi.fn()}
+        loading={false}
+        onSetExplorerWorktree={vi.fn()}
+      />,
+      vscode,
+    );
+    fireEvent.contextMenu(screen.getByText("feat-login (feat/login)"));
+    expect(screen.queryByText("Remove Worktree")).toBeNull();
+    fireEvent.click(screen.getByText("Select Worktree"));
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      type: "setExplorerWorktree",
+      path: worktree.path,
+    });
   });
 
   const worktree: WorktreeData = {

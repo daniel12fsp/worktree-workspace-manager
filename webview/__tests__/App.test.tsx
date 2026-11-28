@@ -196,9 +196,7 @@ describe("App", () => {
 
   it("shows a text-only welcome state when a workspace has no repositories", () => {
     renderWithVsCode({ ...twoSessionState("s1"), repos: [] });
-    expect(
-      screen.getByText("No bare repository workspace folders yet."),
-    ).toBeTruthy();
+    expect(screen.getByText("No workspace folders yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -323,7 +321,7 @@ describe("App", () => {
     );
   });
 
-  it("shows no bare repository workspace folders message when empty repos", () => {
+  it("shows the empty workspace folders message when there are no groups", () => {
     const state: AppState = {
       repos: [],
       activeSessionId: undefined,
@@ -333,9 +331,7 @@ describe("App", () => {
       loadingWorktrees: new Set(),
     };
     renderWithVsCode(state);
-    expect(
-      screen.getByText("No bare repository workspace folders yet."),
-    ).toBeTruthy();
+    expect(screen.getByText("No workspace folders yet.")).toBeTruthy();
   });
 
   it("renders repos when present", () => {

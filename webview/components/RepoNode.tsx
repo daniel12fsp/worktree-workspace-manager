@@ -35,10 +35,6 @@ export const RepoNode = React.memo(function RepoNode({
         repo.kind === "workspaceFolder"
           ? [
               {
-                label: "Transform in Bare Git",
-                message: { type: "transformInBareGit", path: repo.path },
-              },
-              {
                 label: "Copy Folder Path",
                 message: { type: "copyWorkspaceFolderPath", path: repo.path },
               },
@@ -65,6 +61,12 @@ export const RepoNode = React.memo(function RepoNode({
                 message: { type: "killRepo", path: repo.path },
               },
             ];
+      if (repo.kind === "regularRepo") {
+        items.splice(1, 0, {
+          label: "Create Bare Copy…",
+          message: { type: "transformInBareGit", path: repo.path },
+        });
+      }
       showContextMenu(e, items, (msg) => {
         vscode.postMessage(msg);
       });

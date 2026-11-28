@@ -3107,6 +3107,75 @@ describe("EmbeddedTerminalViewProvider", () => {
     );
   });
 
+  it("keeps a hidden regular worktree session selectable without changing Explorer", async () => {
+    let messageHandler: ((msg: any) => Promise<void>) | undefined;
+    const webview = {
+      onDidReceiveMessage: vi.fn((cb) => {
+        messageHandler = cb;
+        return { dispose: vi.fn() };
+      }),
+      html: "",
+      postMessage: vi.fn(async () => true),
+      cspSource: "csp",
+      asWebviewUri: vi.fn((uri) => uri),
+    };
+    const repo = {
+      kind: "regular" as const,
+      fsPath: "/main",
+      gitDir: "/main/.git",
+      configPath: "/main",
+      label: "main",
+    };
+    const main = {
+      repo,
+      path: "/main",
+      name: "main",
+      branch: "main",
+      color: "#ff0000",
+      colorKey: "main/main",
+    };
+    const linked = {
+      ...main,
+      path: "/feature",
+      name: "feature",
+      branch: "feature",
+      colorKey: "main/feature",
+    };
+    mockListAllWorktrees.mockResolvedValue(new Map([[repo, [main, linked]]]));
+    Object.assign(vscode.workspace, {
+      workspaceFile: vscode.Uri.file("/test.code-workspace"),
+      workspaceFolders: [
+        { uri: vscode.Uri.file(linked.path), name: linked.name, index: 0 },
+      ],
+    });
+    provider.resolveWebviewView({ visible: true, webview } as any);
+    await provider.openTerminal(main);
+    const sessionId = (provider as any).activeSessionId;
+    await provider.openTerminal(linked);
+    await messageHandler!({ type: "select", id: sessionId });
+    expect(webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "state",
+        activeSessionId: sessionId,
+        repos: [
+          expect.objectContaining({
+            kind: "regularRepo",
+            worktrees: expect.arrayContaining([
+              expect.objectContaining({
+                path: main.path,
+                activeInExplorer: false,
+                mainCheckout: true,
+                sessions: [expect.objectContaining({ id: sessionId })],
+              }),
+            ]),
+          }),
+        ],
+      }),
+    );
+    expect(mockPtyKill).not.toHaveBeenCalled();
+    expect(mockCheckWorktree).not.toHaveBeenCalled();
+  });
+
   it("renderSessions posts state to webview", async () => {
     let messageHandler: ((msg: any) => void) | undefined;
     const mockWebview = {

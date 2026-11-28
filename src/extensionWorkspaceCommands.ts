@@ -11,12 +11,14 @@ import {
   Worktree,
   getWorkspaceRepositories,
   invalidateModelCache,
+  isMainCheckout,
   listAllWorktrees,
   normalizeConfiguredRepositoryPath,
   updateWorktreeColor,
 } from "./model";
 import { closeEditorsForRepository } from "./editorTabs";
 import { removeWorktreeExcludePatterns } from "./workspaceFile";
+import { detachRegularRepository } from "./regularWorkspaceVisibility";
 const execFileAsync = promisify(execFile);
 export async function openWorkspaceConfigurationFile(): Promise<void> {
   if (vscode.workspace.workspaceFile) {
@@ -45,6 +47,21 @@ export async function removeBareRepository(
   );
   if (confirmed !== "Remove") return;
 
+  if (repo.kind === "regular") {
+    try {
+      if (!(await detachRegularRepository(repo))) return;
+      await closeEditorsForRepository(repo);
+      invalidateModelCache();
+      void vscode.window.showInformationMessage(
+        `Removed ${repo.label} from Worktree Manager`,
+      );
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `Could not remove ${repo.label}: ${formatErrorMessage(error)}`,
+      );
+    }
+    return;
+  }
   await closeEditorsForRepository(repo);
   const removedFromExplorer = await removeBareRepositoryFromExplorer(repo);
   if (!removedFromExplorer) {
@@ -144,6 +161,12 @@ export async function removeWorktree(
 ): Promise<void> {
   const worktree = worktreeInput ?? (await pickWorktree());
   if (!worktree) return;
+  if (worktree.repo.kind === "regular" && isMainCheckout(worktree)) {
+    void vscode.window.showWarningMessage(
+      "The main checkout cannot be removed as a linked worktree.",
+    );
+    return;
+  }
   const confirmed = await vscode.window.showWarningMessage(
     `Remove worktree ${worktree.name}?`,
     { modal: true, detail: worktree.path },

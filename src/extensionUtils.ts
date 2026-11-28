@@ -16,46 +16,6 @@ export function bareCloneSetupScript(
   ].join("\n");
 }
 
-export function existingBareRepositoryScript(repoPath: string): string {
-  const workspacePath = `${repoPath}.code-workspace`;
-  return [
-    "# 1. Copy and paste this code to terminal",
-    `cd ${shellQuote(repoPath)}`,
-    `branch="$(git branch --show-current)"`,
-    `[ -n "$branch" ] || branch="HEAD"`,
-    `staging=".wtwm-main"`,
-    `[ ! -e "$staging" ] || { echo "$staging already exists" >&2; exit 1; }`,
-    `mkdir "$staging"`,
-    `find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name "$staging" -exec mv {} "$staging"/ \\;`,
-    `mv .git .bare`,
-    `echo 'gitdir: .bare' > .git`,
-    `git --git-dir=.bare config core.bare true`,
-    `git --git-dir=.bare config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`,
-    `git --git-dir=.bare worktree add --no-checkout main "$branch"`,
-    `find "$staging" -mindepth 1 -maxdepth 1 -exec mv {} main/ \\;`,
-    `rmdir "$staging"`,
-    `git -C main reset --mixed HEAD`,
-    "# 2. Create a VS Code workspace file",
-    `cat <<'EOF' > ${shellQuote(workspacePath)}`,
-    JSON.stringify(
-      {
-        folders: [
-          {
-            name: path.basename(repoPath),
-            path: repoPath,
-          },
-        ],
-      },
-      null,
-      2,
-    ),
-    "EOF",
-    "# 3. Open VS Code through the workspace",
-    `code ${shellQuote(workspacePath)}`,
-    "",
-  ].join("\n");
-}
-
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }

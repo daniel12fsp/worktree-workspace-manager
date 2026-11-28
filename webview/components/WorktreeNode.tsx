@@ -52,10 +52,6 @@ export const WorktreeNode = React.memo(function WorktreeNode({
                 message: { type: "setExplorerWorktree", path: worktree.path },
               },
               {
-                label: "Remove Worktree",
-                message: { type: "removeWorktree", path: worktree.path },
-              },
-              {
                 label: "Copy Worktree Path",
                 message: { type: "copyWorktreePath", path: worktree.path },
               },
@@ -76,11 +72,17 @@ export const WorktreeNode = React.memo(function WorktreeNode({
                 message: { type: "killWorktree", path: worktree.path },
               },
             ];
+      if (worktree.kind !== "workspaceFolder" && !worktree.mainCheckout) {
+        items.splice(1, 0, {
+          label: "Remove Worktree",
+          message: { type: "removeWorktree", path: worktree.path },
+        });
+      }
       showContextMenu(e, items, (msg) => {
         vscode.postMessage(msg);
       });
     },
-    [worktree.kind, worktree.path, vscode],
+    [worktree.kind, worktree.mainCheckout, worktree.path, vscode],
   );
 
   const handleAdd = useCallback(

@@ -1,5 +1,11 @@
 import * as vscode from "vscode";
-import { BareRepository, Worktree, dotIcon, listAllWorktrees } from "./model";
+import {
+  BareRepository,
+  Worktree,
+  dotIcon,
+  isMainCheckout,
+  listAllWorktrees,
+} from "./model";
 import { getCheckedWorktreePaths, normalizePath } from "./workspaceFile";
 import { logError } from "./logger";
 import { profileAsync } from "./performance";
@@ -24,7 +30,10 @@ export class WorktreeNode extends vscode.TreeItem {
       `${worktree.name} (${worktree.branch ?? "detached"})`,
       vscode.TreeItemCollapsibleState.None,
     );
-    this.contextValue = "worktree";
+    this.contextValue =
+      worktree.repo.kind === "regular" && isMainCheckout(worktree)
+        ? "worktree.main"
+        : "worktree";
     this.iconPath = dotIcon(worktree.color);
     const tooltip = new vscode.MarkdownString();
     tooltip.appendText(worktree.path);
@@ -101,7 +110,7 @@ export class WorktreeProvider
           nodes.push(new RepoNode(repo));
         }
         if (nodes.length === 0) {
-          return [new EmptyNode("No bare repository workspace folders")];
+          return [new EmptyNode("No Git repositories in the workspace")];
         }
         return nodes;
       } catch (error) {

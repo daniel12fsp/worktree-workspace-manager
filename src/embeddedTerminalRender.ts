@@ -52,13 +52,19 @@ export abstract class EmbeddedTerminalRender extends EmbeddedTerminalWorkspace {
             ...[...all].map(([repo, worktrees]) => ({
               label: repo.label,
               path: repo.fsPath,
-              kind: "bareRepo" as const,
+              kind:
+                repo.kind === "regular"
+                  ? ("regularRepo" as const)
+                  : ("bareRepo" as const),
               worktrees: worktrees.map((worktree) => ({
                 name: worktree.name,
                 branch: worktree.branch ?? "detached",
                 path: worktree.path,
                 color: worktree.color,
                 kind: "worktree" as const,
+                mainCheckout:
+                  repo.kind === "regular" &&
+                  normalizePath(worktree.path) === normalizePath(repo.fsPath),
                 activeInExplorer: activeWorkspaceFolders.has(
                   normalizePath(worktree.path),
                 ),

@@ -2,6 +2,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { WORKTREE_COLOR_PALETTE } from "./constants";
 import { log } from "./logger";
+import { registeredRepositoryPaths } from "./repositoryRegistry";
 import { BareRepository, Worktree, WorktreeColors } from "./model";
 
 interface RepositoriesCache {
@@ -63,7 +64,9 @@ export function parseWorktreePorcelain(
     current = undefined;
   };
 
-  for (const line of output.split(/\r?\n/)) {
+  for (const line of output.includes("\0")
+    ? output.split("\0")
+    : output.split(/\r?\n/)) {
     if (line === "") {
       flush();
       continue;
@@ -193,12 +196,14 @@ export function invalidateModelCache(): void {
 }
 
 export function workspaceFoldersSignature(): string {
-  return JSON.stringify(
-    (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
+  return JSON.stringify({
+    workspaceFile: vscode.workspace.workspaceFile?.fsPath,
+    folders: (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
       name: folder.name,
       path: folder.uri.fsPath,
     })),
-  );
+    registered: registeredRepositoryPaths(),
+  });
 }
 
 export function configuredColors(): WorktreeColors {

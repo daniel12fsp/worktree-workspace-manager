@@ -4,7 +4,7 @@
 
 **A simple VS Code control center for git worktrees.**
 
-Focus one branch, keep terminals organized, and manage bare-repo worktree projects without leaving your workspace.
+Focus one branch, keep terminals organized, and manage worktrees for bare and regular Git repositories without leaving your workspace.
 
 ![Worktree Workspace Manager in action](assets/action.gif)
 
@@ -22,9 +22,9 @@ Git worktrees are great for working on multiple branches at once, but VS Code ca
 - **Open scoped terminals** directly from a worktree.
 - **Create, remove, fetch, and prune** worktrees from VS Code.
 - **Color-code worktrees** automatically, with quick manual overrides.
-- **Detect bare repos from workspace folders** instead of hand-editing workspace settings.
+- **Detect Git repositories from workspace folders** instead of hand-editing workspace settings.
 
-Built for the common bare-repo layout:
+The extension also supports the common bare-repo layout:
 
 ```text
 my-project/
@@ -43,61 +43,22 @@ Requirements: VS Code 1.90+ and `git` on your `PATH`.
 
 1. Open a `.code-workspace` workspace. In an empty VS Code window, choose **Create & Open Workspace** in the bottom-right startup notification or the **Terminals by Worktree** view, select your project folder, and save the workspace file. VS Code opens it in the current window.
 2. Open the Command Palette and run **Worktree Manager: Show Menu**.
-3. Choose **Clone Git Repository…** or **Add Existing Git Repository…**.
-4. Run the generated terminal commands when prompted.
-5. Use **Add Worktree…**, then select a worktree to focus it.
+3. Choose **Add Existing Git Repository…** to add a local checkout or bare repository without changing it. For a remote, choose **Clone Git Repository…** and follow the generated setup instructions.
+4. Use **Add Worktree…**. In **Terminals by Worktree**, right-click a worktree and choose **Select Worktree** to focus it in Explorer. Switching terminal sessions does not change Explorer visibility.
 
 After switching branches outside the extension, right-click the worktree row in **Worktree** or **Terminals by Worktree** and choose **Refresh Branch Info**. This updates the displayed branch from local Git state; it does not fetch or pull.
 
-Prefer manual setup? Add your bare-repo root as a VS Code workspace folder.
+You can also add a regular checkout, linked worktree, project folder containing `.bare`, or direct bare repo (such as `my-project.git`) as a VS Code workspace folder.
 
-Supported workspace folder paths:
+### Explorer focus for regular worktrees
 
-- a project folder containing `.bare`
-- a direct bare repo folder such as `my-project.git`
+In a saved `.code-workspace`, Explorer focus hides nested checkouts using scoped excludes and switches worktrees opened as workspace roots without deleting files. Hidden checkouts remain in **Terminals by Worktree**, with their terminals still running. For root switching, put a stable folder outside the worktrees first in the workspace (for example, a containing folder or a separate workspace folder). VS Code can restart the extension host when the first root changes, so the extension won't replace it during a switch.
 
-## How to configure an existing git repo as a bare repo
+### Optional: create a bare copy
 
-![git-repo-to-bare-git-repo.](assets/git-repo-to-bare-git-repo.gif)
+Regular repositories do not need conversion. If you prefer a bare layout, choose **Create Bare Copy…** from a regular repository's context menu. The command also appears in the Command Palette when the workspace contains a regular repository and lists only regular repositories. The extension creates a verified copy in a new folder, including local branches, tags, and a checkout of the current branch. Once verified, the copy is added to Explorer alongside the original and VS Code reloads. Finish any commands in embedded terminals before continuing: the reload closes those sessions. The original is not modified, and the copy does not configure a remote or push.
 
-Replace `/path/to/my-project` with your repository path.
-
-```sh
-# 1. Copy and paste this code to terminal
-
-cd '/path/to/my-project'
-branch="$(git branch --show-current)"
-[ -n "$branch" ] || branch="HEAD"
-staging=".wtwm-main"
-[ ! -e "$staging" ] || { echo "$staging already exists" >&2; exit 1; }
-mkdir "$staging"
-find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name "$staging" -exec mv {} "$staging"/ \;
-mv .git .bare
-echo 'gitdir: .bare' > .git
-git --git-dir=.bare config core.bare true
-git --git-dir=.bare config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
-git --git-dir=.bare worktree add --no-checkout main "$branch"
-find "$staging" -mindepth 1 -maxdepth 1 -exec mv {} main/ \;
-rmdir "$staging"
-git -C main reset --mixed HEAD
-
-# 2. Create a VS Code workspace file
-
-cat <<'EOF' > '/path/to/my-project.code-workspace'
-{
-  "folders": [
-    {
-      "name": "my-project",
-      "path": "/path/to/my-project"
-    }
-  ]
-}
-EOF
-
-# 3. Open VS Code through the workspace
-
-code '/path/to/my-project.code-workspace'
-```
+Use a clean checkout on a committed branch. Push the branch to a trusted remote or verify an independent backup before proceeding. The bare copy does not carry over untracked or ignored files, local Git configuration, or checked-out submodule files. Keep the original until you've verified the new workspace.
 
 ---
 
@@ -106,7 +67,8 @@ code '/path/to/my-project.code-workspace'
 | Command                          | Purpose                                             |
 | -------------------------------- | --------------------------------------------------- |
 | **Clone Git Repository…**        | Create the bare-repo worktree layout from a remote. |
-| **Add Existing Git Repository…** | Register or convert an existing repository.         |
+| **Add Existing Git Repository…** | Add a local checkout or bare repository.             |
+| **Create Bare Copy…**            | Copy a regular checkout into a separate bare layout. |
 | **Add Worktree…**                | Create a branch worktree.                           |
 | **Select Worktree**              | Focus one worktree and hide the rest.               |
 | **Open Terminal Here**           | Start a terminal scoped to that worktree.           |
@@ -176,7 +138,7 @@ the terminal history even though each update clears and redraws the viewport.
 - Focus mode requires a VS Code workspace, not just an open folder. If you opened a folder, choose **File → Save Workspace As…**. The active selection is saved in the workspace file. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
 - Use **Worktree Manager: Reset Worktree Excludes** from the Command Palette or **Reset Worktree Excludes…** from the Worktree Manager menu to clear focus exclusions and the saved selection without changing workspace folders or unrelated exclusions.
 - Git remains the source of truth; the extension does not maintain a separate worktree database.
-- This extension is designed for bare-repo + worktree workflows, not normal single-folder repos.
+- A single-folder window supports discovery and terminals; use a saved workspace to focus worktrees in Explorer.
 
 ## Test the extension locally
 
@@ -190,6 +152,12 @@ Fixtures are generated under `.vscode/.dev-fixtures/`. Open `README.md` at eithe
 - `test`: an empty folder with no Git metadata.
 
 To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the fixtures or switch from an older fixture layout, close the Development Host and move `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` aside (or delete them if you do not need any local changes), then press **F5** again.
+
+### Validate regular and bare worktrees in the same workspace
+
+In **Run and Debug**, select **Run Worktree Manager Extension (Mixed Worktrees)** and press **F5**. This opens a separate workspace with two regular checkouts, two bare worktrees, and a stable first Explorer folder. Open **Validation Guide (keep first) → README.md** for the checklist: switch Explorer roots, reconnect to a hidden checkout's existing terminal session, and optionally create a verified bare copy.
+
+The launch preserves your fixture edits. To start over, close the Development Host and move `.vscode/.dev-fixtures/mixed-worktrees/` aside before pressing **F5** again.
 
 ### Open a fixture folder in Explorer
 

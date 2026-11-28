@@ -3,7 +3,7 @@ export type TerminalsLayoutOrder = "terminalFirst" | "selectorFirst";
 export interface RepoData {
   label: string;
   path: string;
-  kind?: "bareRepo" | "workspaceFolder";
+  kind?: "bareRepo" | "regularRepo" | "workspaceFolder";
   worktrees: WorktreeData[];
 }
 
@@ -14,6 +14,7 @@ export interface WorktreeData {
   color: string;
   kind?: "worktree" | "workspaceFolder";
   activeInExplorer: boolean;
+  mainCheckout?: boolean;
   sessions: SessionData[];
 }
 

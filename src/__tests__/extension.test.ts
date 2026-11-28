@@ -4,7 +4,6 @@ import { checkWorktreeInLiveWorkspace } from "../workspaceFile";
 import {
   shellQuote,
   inferRepositoryRootName,
-  existingBareRepositoryScript,
   defaultWorktreeParent,
   workspaceFileParent,
   workspaceFileBaseName,
@@ -196,69 +195,6 @@ describe("shellQuote", () => {
   });
 });
 
-describe("existingBareRepositoryScript", () => {
-  it("generates conversion and workspace open instructions", () => {
-    expect(existingBareRepositoryScript("/tmp/express")).toBe(
-      [
-        "# 1. Copy and paste this code to terminal",
-        "cd '/tmp/express'",
-        'branch="$(git branch --show-current)"',
-        '[ -n "$branch" ] || branch="HEAD"',
-        'staging=".wtwm-main"',
-        '[ ! -e "$staging" ] || { echo "$staging already exists" >&2; exit 1; }',
-        'mkdir "$staging"',
-        'find . -mindepth 1 -maxdepth 1 ! -name \'.git\' ! -name "$staging" -exec mv {} "$staging"/ \\;',
-        "mv .git .bare",
-        "echo 'gitdir: .bare' > .git",
-        "git --git-dir=.bare config core.bare true",
-        "git --git-dir=.bare config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'",
-        'git --git-dir=.bare worktree add --no-checkout main "$branch"',
-        'find "$staging" -mindepth 1 -maxdepth 1 -exec mv {} main/ \\;',
-        'rmdir "$staging"',
-        "git -C main reset --mixed HEAD",
-        "# 2. Create a VS Code workspace file",
-        "cat <<'EOF' > '/tmp/express.code-workspace'",
-        JSON.stringify(
-          {
-            folders: [
-              {
-                name: "express",
-                path: "/tmp/express",
-              },
-            ],
-          },
-          null,
-          2,
-        ),
-        "EOF",
-        "# 3. Open VS Code through the workspace",
-        "code '/tmp/express.code-workspace'",
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("quotes paths with spaces in shell commands", () => {
-    const script = existingBareRepositoryScript("/tmp/my express");
-
-    expect(script).toContain("cd '/tmp/my express'");
-    expect(script).toContain("cat <<'EOF' > '/tmp/my express.code-workspace'");
-    expect(script).toContain(
-      'git --git-dir=.bare worktree add --no-checkout main "$branch"',
-    );
-    expect(script).toContain(
-      'find . -mindepth 1 -maxdepth 1 ! -name \'.git\' ! -name "$staging" -exec mv {} "$staging"/ \\;',
-    );
-    expect(script).toContain(
-      'find "$staging" -mindepth 1 -maxdepth 1 -exec mv {} main/ \\;',
-    );
-    expect(script).toContain("git -C main reset --mixed HEAD");
-    expect(script).toContain('"path": "/tmp/my express"');
-    expect(script).not.toContain("worktreeManager.repositories");
-    expect(script).toContain("code '/tmp/my express.code-workspace'");
-  });
-});
-
 describe("inferRepositoryRootName", () => {
   it("extracts name from git@ URL", () => {
     expect(inferRepositoryRootName("git@github.com:owner/project.git")).toBe(
@@ -427,6 +363,21 @@ describe("menuItems", () => {
     const items = menuItems(false);
     expect(items[0].label).toBe("Clone Git Repository…");
     expect(items.some((i) => i.label === "Fetch")).toBe(true);
+  });
+
+  it("offers Create Bare Copy only when a regular repository is selected", () => {
+    const command = "worktreeManager.transformInBareGit";
+    expect(menuItems(false)).not.toContainEqual(
+      expect.objectContaining({ command }),
+    );
+    expect(menuItems(true)).not.toContainEqual(
+      expect.objectContaining({ command }),
+    );
+    expect(menuItems(false, false, "/repos/regular")).toContainEqual({
+      command,
+      label: "Create Bare Copy…",
+      args: ["/repos/regular"],
+    });
   });
 
   it("includes all expected actions", () => {
