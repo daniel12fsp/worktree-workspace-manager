@@ -2,43 +2,17 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { type BareRepository, type Worktree } from "./model";
 import { normalizePath, toAbsolutePath } from "./workspaceFileFormat";
+import { readSelection, writeSelection } from "./worktreeSelectionSettings";
 
 const sections = ["files.exclude", "search.exclude"] as const;
 type ExcludeSection = (typeof sections)[number];
 type Excludes = Record<string, boolean | { when: string }>;
-const selectionSetting = "worktreeManager.activeWorktreePaths";
 const bareExcludes = {
   ".bare": true,
   ".bare/**": true,
   "**/.bare": true,
   "**/.bare/**": true,
 };
-
-function readSelection(): string[] | undefined {
-  const value = vscode.workspace
-    .getConfiguration(undefined, null)
-    .inspect<unknown>(selectionSetting)?.workspaceValue;
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : undefined;
-}
-
-async function writeSelection(selected: Set<string>): Promise<void> {
-  const previous = readSelection();
-  if (
-    previous?.length === selected.size &&
-    previous.every((p) => selected.has(p))
-  ) {
-    return;
-  }
-  await vscode.workspace
-    .getConfiguration(undefined, null)
-    .update(
-      selectionSetting,
-      [...selected].sort(),
-      vscode.ConfigurationTarget.Workspace,
-    );
-}
 
 export function getWorktreeSelection(
   all: Map<BareRepository, Worktree[]>,
@@ -71,7 +45,7 @@ export async function ensureBareHidden(section: ExcludeSection): Promise<void> {
 
 export async function applyWorktreeExcludes(
   all: Map<BareRepository, Worktree[]>,
-  selected: Set<string>,
+  selected: ReadonlySet<string>,
 ): Promise<void> {
   if (!hasWorkspaceFile()) return;
   const worktrees = [...all.values()].flat();
@@ -109,15 +83,7 @@ export async function resetWorktreeExclusionSettings(
       await clearLegacyWorkspaceExcludes(section, worktrees);
     }),
   );
-  if (saved) {
-    await vscode.workspace
-      .getConfiguration(undefined, null)
-      .update(
-        selectionSetting,
-        undefined,
-        vscode.ConfigurationTarget.Workspace,
-      );
-  }
+  if (saved) await writeSelection(undefined);
 }
 
 function legacyExcludeValue(
@@ -225,9 +191,9 @@ export async function removeWorktreeExcludePatterns(
       await writeWorkspaceExclude(section, current, next);
     }),
   );
-  if (previous)
+  if (previous?.some((p) => normalizePath(p) === worktreePath))
     await writeSelection(
-      new Set(previous.filter((p) => normalizePath(p) !== worktreePath)),
+      new Set(previous.map(normalizePath).filter((p) => p !== worktreePath)),
     );
 }
 

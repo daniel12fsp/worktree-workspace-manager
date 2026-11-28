@@ -82,7 +82,7 @@ export abstract class EmbeddedTerminalRender extends EmbeddedTerminalWorkspace {
                   path: worktree.path,
                   color: worktree.color,
                   kind: "workspaceFolder" as const,
-                  activeInExplorer: true,
+                  activeInExplorer: false,
                   sessions: this.sessionsForWorktree(worktree.path),
                 },
               ],
@@ -101,6 +101,7 @@ export abstract class EmbeddedTerminalRender extends EmbeddedTerminalWorkspace {
           };
           log("render Terminals by Worktree state", {
             hasWorkspace,
+            selectedWorktreePaths: [...activeWorkspaceFolders],
             repoCount: repos.length,
             worktreeCount: repos.reduce(
               (count, repo) => count + repo.worktrees.length,

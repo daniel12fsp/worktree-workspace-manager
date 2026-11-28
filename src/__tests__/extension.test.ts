@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { checkWorktree } from "../extensionCommands";
-import { checkWorktreeInLiveWorkspace } from "../workspaceFile";
+import {
+  checkWorktreeInLiveWorkspace,
+  syncSelectedRegularWorkspaceFolderNames,
+} from "../workspaceFile";
 import {
   shellQuote,
   inferRepositoryRootName,
@@ -65,6 +68,8 @@ vi.mock("../editorTabs", () => ({
 vi.mock("../workspaceFile", () => ({
   checkWorktreeInLiveWorkspace: vi.fn(async () => "updated"),
   hideBareRepositoryFolders: vi.fn(async () => {}),
+  restoreWorktreeSelection: vi.fn(async () => {}),
+  syncSelectedRegularWorkspaceFolderNames: vi.fn(async () => {}),
   getCheckedWorktreePaths: vi.fn(async () => new Set()),
 }));
 
@@ -169,6 +174,7 @@ it("refreshes local branch data and both views on demand", async () => {
   await registration[1]();
 
   expect(invalidateModelCache).toHaveBeenCalledOnce();
+  expect(syncSelectedRegularWorkspaceFolderNames).toHaveBeenCalledWith();
   expect(
     vi.mocked(WorktreeProvider).mock.results.at(-1)?.value.refresh,
   ).toHaveBeenCalledOnce();

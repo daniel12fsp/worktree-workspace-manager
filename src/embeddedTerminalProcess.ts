@@ -160,7 +160,7 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalDelivery {
     invalidateWorkspaceFolderBranch(worktreePath);
     invalidateModelCache();
     this.invalidateWorkspaceStateCache();
-    this.explorerWorktreeChanged.fire();
+    this.explorerWorktreeChanged.fire(worktreePath);
   }
 
   protected ensureNodePtySpawnHelperExecutable(): void {

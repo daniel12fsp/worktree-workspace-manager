@@ -1,149 +1,216 @@
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { type BareRepository, type Worktree } from "./model";
-import { log } from "./logger";
-import { normalizePath, repoKey } from "./workspaceFileFormat";
+import { setRepositoryRegistered } from "./repositoryRegistry";
+import {
+  managedWorkspaceFolderName,
+  normalizePath,
+  repoKey,
+} from "./workspaceFileFormat";
 
 export async function updateWorkspaceFolderVisibility(
   all: Map<BareRepository, Worktree[]>,
-  selected: Set<string>,
+  selected: ReadonlyMap<BareRepository, Worktree>,
   folders: readonly vscode.WorkspaceFolder[],
-): Promise<Set<string>> {
-  await Promise.resolve();
-  const allWorktrees = [...all.values()].flat();
-  const worktreeByPath = new Map(
-    allWorktrees.map((worktree) => [normalizePath(worktree.path), worktree]),
+  target?: Worktree,
+): Promise<
+  "updated" | "rootFoldersCannotBeHidden" | "firstWorkspaceFolder" | "failed"
+> {
+  const activePaths = new Set(
+    [...selected.values()].map((tree) => normalizePath(tree.path)),
   );
-  const repoRootPaths = new Set(
-    [...all.keys()].map((repo) => normalizePath(repo.fsPath)),
+  const inactive = new Map<string, Worktree>();
+  for (const tree of [...all.values()].flat()) {
+    const fsPath = normalizePath(tree.path);
+    if (!activePaths.has(fsPath)) inactive.set(fsPath, tree);
+  }
+  const paths = folders.map((folder) => normalizePath(folder.uri.fsPath));
+  const first = inactive.get(paths[0]);
+  // Changing the first folder can restart the extension host and kill terminals.
+  if (
+    first &&
+    target?.repo.kind === "regular" &&
+    repoKey(first) === repoKey(target)
+  ) {
+    return "firstWorkspaceFolder";
+  }
+  const removed = paths.map((fsPath, index) =>
+    index > 0 ? inactive.get(fsPath) : undefined,
   );
-  const repoKeysWithWorktreeRoots = new Set<string>();
-
-  log("update workspace folder visibility: start", {
-    selected: [...selected],
-    folders: folders.map((folder) => ({
-      name: folder.name,
-      path: normalizePath(folder.uri.fsPath),
-    })),
-    worktrees: allWorktrees.map((worktree) => ({
-      repo: worktree.repo.label,
-      name: worktree.name,
-      path: normalizePath(worktree.path),
-    })),
-  });
-
-  for (const folder of folders) {
-    const worktree = worktreeByPath.get(normalizePath(folder.uri.fsPath));
-    if (worktree) repoKeysWithWorktreeRoots.add(repoKey(worktree));
-  }
-
-  if (!repoKeysWithWorktreeRoots.size) {
-    log(
-      "update workspace folder visibility: no worktree roots currently open, skip workspace folder update",
-    );
-    return new Set(folders.map((folder) => normalizePath(folder.uri.fsPath)));
-  }
-
-  log("update workspace folder visibility: repos with open worktree roots", {
-    repoKeysWithWorktreeRoots: [...repoKeysWithWorktreeRoots],
-  });
-
-  const additions = allWorktrees.filter((worktree) => {
-    const worktreePath = normalizePath(worktree.path);
-    if (!selected.has(worktreePath)) return false;
-    if (!repoKeysWithWorktreeRoots.has(repoKey(worktree))) return false;
-    if (
-      folders.some(
-        (folder) => normalizePath(folder.uri.fsPath) === worktreePath,
-      )
-    )
-      return false;
-    if (
-      folders.some(
-        (folder) =>
-          normalizePath(folder.uri.fsPath) ===
-          normalizePath(worktree.repo.fsPath),
-      )
-    )
-      return false;
-    return true;
-  });
-
-  log("update workspace folder visibility: additions", {
-    additions: additions.map((worktree) => ({
-      repo: worktree.repo.label,
-      name: worktree.name,
-      path: normalizePath(worktree.path),
-    })),
-  });
-
-  const firstManagedIndex = folders.findIndex((folder) =>
-    worktreeByPath.has(normalizePath(folder.uri.fsPath)),
-  );
-  if (firstManagedIndex === -1 && !additions.length) {
-    log(
-      "update workspace folder visibility: no managed folder range and no additions",
-    );
-    return new Set(folders.map((folder) => normalizePath(folder.uri.fsPath)));
-  }
-
-  const lastManagedIndex = folders.reduce(
-    (last, folder, index) =>
-      worktreeByPath.has(normalizePath(folder.uri.fsPath)) ? index : last,
-    -1,
-  );
-  const start = firstManagedIndex === -1 ? folders.length : firstManagedIndex;
-  const deleteCount =
-    lastManagedIndex === -1 ? 0 : lastManagedIndex - firstManagedIndex + 1;
-  const replacement = folders
-    .slice(start, start + deleteCount)
-    .filter((folder) => {
-      const folderPath = normalizePath(folder.uri.fsPath);
-      const worktree = worktreeByPath.get(folderPath);
-      return (
-        !worktree || selected.has(folderPath) || repoRootPaths.has(folderPath)
-      );
-    });
-  const toAdd: vscode.WorkspaceFolder[] = [
-    ...replacement,
-    ...additions.map((worktree) => ({
-      uri: vscode.Uri.file(worktree.path),
-      name: `${worktree.repo.label}: ${worktree.name}`,
-      index: -1,
-    })),
-  ];
-
-  const changed = deleteCount > 0 || additions.length > 0;
-  log("update workspace folder visibility: computed update", {
-    start,
-    deleteCount,
-    changed,
-    replacement: replacement.map((folder) => ({
-      name: folder.name,
-      path: normalizePath(folder.uri.fsPath),
-    })),
-    toAdd: toAdd.map((folder) => ({
-      name: folder.name,
-      path: normalizePath(folder.uri.fsPath),
-    })),
-  });
-  if (changed) {
-    const accepted = vscode.workspace.updateWorkspaceFolders(
-      start,
-      deleteCount,
-      ...toAdd.map((folder) => ({ uri: folder.uri, name: folder.name })),
-    );
-    log("update workspace folder visibility: updateWorkspaceFolders returned", {
-      accepted,
-    });
-  }
-
-  return new Set([
-    ...folders
-      .slice(0, start)
-      .map((folder) => normalizePath(folder.uri.fsPath)),
-    ...toAdd.map((folder) => normalizePath(folder.uri.fsPath)),
-    ...folders
-      .slice(start + deleteCount)
-      .map((folder) => normalizePath(folder.uri.fsPath)),
+  const retainedPaths = new Set(paths.filter((_, index) => !removed[index]));
+  const additions = missingRoots(selected.values(), retainedPaths, [
+    ...inactive.keys(),
   ]);
+  const renames = regularFolderRenames(
+    folders,
+    [...selected.values()].filter(
+      (tree) =>
+        target && normalizePath(tree.path) === normalizePath(target.path),
+    ),
+  );
+  if (
+    !(await applyFolderChanges(
+      folders,
+      removed,
+      retainedPaths,
+      additions,
+      renames,
+    ))
+  )
+    return "failed";
+  return first ? "rootFoldersCannotBeHidden" : "updated";
+}
+
+export function syncRegularWorkspaceFolderNames(
+  folders: readonly vscode.WorkspaceFolder[],
+  selected: Iterable<Worktree>,
+): boolean {
+  const renames = regularFolderRenames(folders, selected);
+  if (!renames.size) return true;
+  const { start, deleteCount, replacement } = folderSplice(
+    folders,
+    [],
+    [],
+    renames,
+  );
+  return (
+    foldersUnchanged(folders) &&
+    vscode.workspace.updateWorkspaceFolders(start, deleteCount, ...replacement)
+  );
+}
+
+function regularFolderRenames(
+  folders: readonly vscode.WorkspaceFolder[],
+  selected: Iterable<Worktree>,
+): ReadonlyMap<number, string> {
+  const names = new Map<string, string>();
+  for (const tree of selected) {
+    if (tree.repo.kind === "regular")
+      names.set(normalizePath(tree.path), managedWorkspaceFolderName(tree));
+  }
+  const renames = new Map<number, string>();
+  if (!names.size) return renames;
+  // Leave the first workspace folder untouched to avoid restarting the host.
+  for (let i = 1; i < folders.length; i++) {
+    const name = names.get(normalizePath(folders[i].uri.fsPath));
+    if (name !== undefined && name !== folders[i].name) renames.set(i, name);
+  }
+  return renames;
+}
+
+function missingRoots(
+  selected: Iterable<Worktree>,
+  retainedPaths: ReadonlySet<string>,
+  inactive: string[],
+): { uri: vscode.Uri; name: string }[] {
+  const roots = [...retainedPaths];
+  const additions: { uri: vscode.Uri; name: string }[] = [];
+  for (const target of selected) {
+    const targetPath = normalizePath(target.path);
+    if (
+      roots.some(
+        (root) =>
+          root === targetPath ||
+          (contains(root, targetPath) &&
+            !inactive.some(
+              (tree) => contains(root, tree) && contains(tree, targetPath),
+            )),
+      )
+    )
+      continue;
+    additions.push({
+      uri: vscode.Uri.file(target.path),
+      name: managedWorkspaceFolderName(target),
+    });
+    roots.push(targetPath);
+  }
+  return additions;
+}
+
+async function applyFolderChanges(
+  folders: readonly vscode.WorkspaceFolder[],
+  removed: (Worktree | undefined)[],
+  retainedPaths: Set<string>,
+  additions: { uri: vscode.Uri; name: string }[],
+  renames: ReadonlyMap<number, string>,
+): Promise<boolean> {
+  const { start, deleteCount, replacement } = folderSplice(
+    folders,
+    removed,
+    additions,
+    renames,
+  );
+  if (!deleteCount && !replacement.length) return true;
+
+  const registered = await registerHiddenRepositories(removed, retainedPaths);
+  if (
+    foldersUnchanged(folders) &&
+    vscode.workspace.updateWorkspaceFolders(start, deleteCount, ...replacement)
+  )
+    return true;
+  for (const root of registered) await setRepositoryRegistered(root, false);
+  return false;
+}
+
+function folderSplice(
+  folders: readonly vscode.WorkspaceFolder[],
+  removed: (Worktree | undefined)[],
+  additions: { uri: vscode.Uri; name: string }[],
+  renames: ReadonlyMap<number, string>,
+) {
+  let start = folders.length;
+  let end = 0;
+  for (let i = 0; i < folders.length; i++) {
+    if (removed[i] || renames.has(i)) {
+      start = Math.min(start, i);
+      end = i + 1;
+    }
+  }
+  const replacement = [...additions];
+  for (let i = start; i < end; i++) {
+    if (removed[i]) continue;
+    const { uri, name } = folders[i];
+    replacement.push({ uri, name: renames.get(i) ?? name });
+  }
+  return { start, deleteCount: Math.max(0, end - start), replacement };
+}
+
+function foldersUnchanged(folders: readonly vscode.WorkspaceFolder[]): boolean {
+  const current = vscode.workspace.workspaceFolders ?? [];
+  return (
+    current.length === folders.length &&
+    current.every(
+      (folder, i) =>
+        folder.uri.fsPath === folders[i].uri.fsPath &&
+        folder.name === folders[i].name,
+    )
+  );
+}
+
+// Keep repositories discoverable after their last visible checkout is hidden.
+async function registerHiddenRepositories(
+  removed: (Worktree | undefined)[],
+  retainedPaths: Set<string>,
+): Promise<string[]> {
+  const registered: string[] = [];
+  for (const repo of new Set(
+    removed.flatMap((tree) => (tree ? [tree.repo] : [])),
+  )) {
+    if (
+      !retainedPaths.has(normalizePath(repo.fsPath)) &&
+      (await setRepositoryRegistered(repo.fsPath, true))
+    )
+      registered.push(repo.fsPath);
+  }
+  return registered;
+}
+
+function contains(root: string, child: string): boolean {
+  const relative = path.relative(root, child);
+  return (
+    relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
 }

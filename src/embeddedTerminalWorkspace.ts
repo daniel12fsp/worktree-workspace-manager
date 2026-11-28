@@ -28,7 +28,7 @@ export abstract class EmbeddedTerminalWorkspace extends EmbeddedTerminalProcess 
       const all = await listAllWorktrees();
       const [activeWorkspaceFolders, unmanagedWorkspaceFolders] =
         await Promise.all([
-          getCheckedWorktreePaths(),
+          getCheckedWorktreePaths(all),
           workspaceFolderRepos(all),
         ]);
       return {

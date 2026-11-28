@@ -1,17 +1,16 @@
 import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { parse, type ParseError } from "jsonc-parser";
 import { type BareRepository, type Worktree, listAllWorktrees } from "./model";
 import { log, logError } from "./logger";
 import {
   buildManagedBlock,
-  chooseActiveWorktree,
   findFoldersArray,
   normalizePath,
   patchManagedBlock,
   readActiveManagedPathOrder,
   removeExistingManagedFolderEntries,
-  repoKey,
 } from "./workspaceFileFormat";
 import {
   applyWorktreeExcludes,
@@ -19,8 +18,12 @@ import {
   getWorktreeSelection,
   hasWorkspaceFile,
 } from "./workspaceExcludes";
-import { updateWorkspaceFolderVisibility } from "./workspaceFolderVisibility";
-import { showRegularWorktree } from "./regularWorkspaceVisibility";
+import {
+  syncRegularWorkspaceFolderNames,
+  updateWorkspaceFolderVisibility,
+} from "./workspaceFolderVisibility";
+
+type Worktrees = Map<BareRepository, Worktree[]>;
 
 export type CheckWorktreeResult =
   | "updated"
@@ -43,114 +46,101 @@ export async function hideBareRepositoryFolders(): Promise<void> {
   }
 }
 
-export async function checkWorktreeInLiveWorkspace(
-  target: Worktree,
-): Promise<CheckWorktreeResult> {
-  const folders = vscode.workspace.workspaceFolders;
-  if (!vscode.workspace.workspaceFile || !folders) return "noWorkspaceFile";
-
-  const all = await listAllWorktrees();
-  const previousActivePaths = [...(await getCheckedWorktreePaths())];
-  if (target.repo.kind === "regular") {
-    return checkRegularWorktree(target, all, folders, previousActivePaths);
-  }
-
-  const targetRepoKey = repoKey(target);
-  const targetPath = normalizePath(target.path);
-  const bare = new Map([...all].filter(([repo]) => repo.kind !== "regular"));
-  const regularPaths = new Set(
-    [...all]
-      .filter(([repo]) => repo.kind === "regular")
-      .flatMap(([, worktrees]) =>
-        worktrees.map(({ path }) => normalizePath(path)),
-      ),
+// Startup and user-initiated switches must not write competing settings.
+let pendingSelection = Promise.resolve();
+function changeSelection<T>(run: () => Promise<T>): Promise<T> {
+  const result = pendingSelection.then(run);
+  pendingSelection = result.then(
+    () => undefined,
+    () => undefined,
   );
-  const selected = new Set(
-    previousActivePaths.filter((path) => regularPaths.has(path)),
-  );
-
-  log("check worktree in live workspace: choosing selected worktrees", {
-    target: target.name,
-    targetPath,
-    previousActivePaths,
-    repoCount: bare.size,
-  });
-
-  for (const [repo, worktrees] of bare) {
-    const active = chooseActiveWorktree(
-      worktrees,
-      previousActivePaths,
-      targetRepoKey,
-      targetPath,
-    );
-    log("check worktree in live workspace: repo active choice", {
-      repo: repo.label,
-      worktrees: worktrees.map((worktree) => ({
-        name: worktree.name,
-        path: normalizePath(worktree.path),
-      })),
-      active: active
-        ? { name: active.name, path: normalizePath(active.path) }
-        : undefined,
-    });
-    if (active) selected.add(normalizePath(active.path));
-  }
-
-  log("check worktree in live workspace: selected set before excludes", {
-    selected: [...selected],
-  });
-
-  await applyWorktreeExcludes(bare, selected);
-
-  const workspaceRootPaths = await updateWorkspaceFolderVisibility(
-    bare,
-    selected,
-    folders,
-  );
-  const hasHiddenWorkspaceRoot = [...bare.values()]
-    .flat()
-    .some(
-      (worktree) =>
-        !selected.has(normalizePath(worktree.path)) &&
-        workspaceRootPaths.has(normalizePath(worktree.path)),
-    );
-
-  const result = hasHiddenWorkspaceRoot
-    ? "rootFoldersCannotBeHidden"
-    : "updated";
-  log("check worktree in live workspace", {
-    worktree: target.name,
-    selected: selected.size,
-    selectedPaths: [...selected],
-    workspaceRootPaths: [...workspaceRootPaths],
-    hasHiddenWorkspaceRoot,
-    result,
-  });
   return result;
 }
 
-async function checkRegularWorktree(
+export function checkWorktreeInLiveWorkspace(
   target: Worktree,
-  all: Map<BareRepository, Worktree[]>,
-  folders: readonly vscode.WorkspaceFolder[],
-  previousActivePaths: string[],
 ): Promise<CheckWorktreeResult> {
-  const targetPath = normalizePath(target.path);
-  const entry = [...all].find(([repo]) => repo.gitDir === target.repo.gitDir);
-  if (!entry) return "failed";
-  const [, worktrees] = entry;
-  const current = worktrees.find(
-    (worktree) => normalizePath(worktree.path) === targetPath,
-  );
-  if (!current) return "failed";
-  const result = await showRegularWorktree(current, worktrees, folders);
-  if (result !== "updated") return result;
-  const selected = new Set(previousActivePaths);
-  for (const worktree of worktrees)
-    selected.delete(normalizePath(worktree.path));
-  selected.add(targetPath);
-  await applyWorktreeExcludes(new Map([entry]), selected);
-  return "updated";
+  return changeSelection(async () => {
+    const folders = vscode.workspace.workspaceFolders;
+    if (!hasWorkspaceFile() || !folders?.length) return "noWorkspaceFile";
+    const all = await listAllWorktrees();
+    const selected = resolveWorktreeSelection(
+      all,
+      folders.map(({ uri }) => uri.fsPath),
+      target.path,
+    );
+    const paths = selectedPaths(selected);
+    if (!paths.has(normalizePath(target.path))) return "failed";
+    const managed = managedRepositories(all, selected);
+    const result = await updateWorkspaceFolderVisibility(
+      managed,
+      selected,
+      folders,
+      target,
+    );
+    if (result === "updated" || result === "rootFoldersCannotBeHidden") {
+      await applyWorktreeExcludes(managed, paths);
+    }
+    return result;
+  });
+}
+
+export function restoreWorktreeSelection(): Promise<void> {
+  return changeSelection(async () => {
+    if (!hasWorkspaceFile()) return;
+    const all = await listAllWorktrees();
+    const selected = resolveWorktreeSelection(
+      all,
+      await workspaceFolderPaths(),
+    );
+    if (!selected.size) {
+      await hideBareRepositoryFolders();
+      return;
+    }
+    const managed = managedRepositories(all, selected);
+    const folders = vscode.workspace.workspaceFolders;
+    if (folders?.length) {
+      const result = await updateWorkspaceFolderVisibility(
+        managed,
+        selected,
+        folders,
+      );
+      if (result !== "updated")
+        log("could not hide every inactive workspace root on startup", {
+          result,
+        });
+    }
+    await applyWorktreeExcludes(managed, selectedPaths(selected));
+  }).catch((error: unknown) => {
+    logError("failed to restore worktree selection", { error });
+  });
+}
+
+export function syncSelectedRegularWorkspaceFolderNames(
+  fsPath?: string,
+): Promise<void> {
+  return changeSelection(async () => {
+    const folders = vscode.workspace.workspaceFolders;
+    if (!hasWorkspaceFile() || !folders || folders.length < 2) return;
+    const openPaths = folders.map(({ uri }) => normalizePath(uri.fsPath));
+    const target = fsPath === undefined ? undefined : normalizePath(fsPath);
+    if (target !== undefined && !openPaths.slice(1).includes(target)) return;
+    const selected = resolveWorktreeSelection(
+      await listAllWorktrees(),
+      openPaths,
+    );
+    const worktrees = [...selected.values()].filter(
+      (tree) => target === undefined || normalizePath(tree.path) === target,
+    );
+    if (!syncRegularWorkspaceFolderNames(folders, worktrees)) {
+      log("workspace did not accept worktree folder label update", { fsPath });
+    }
+  }).catch((error: unknown) => {
+    logError("failed to sync workspace folder branch labels", {
+      error,
+      fsPath,
+    });
+  });
 }
 
 export async function checkWorktreeInWorkspaceFile(
@@ -164,15 +154,21 @@ export async function checkWorktreeInWorkspaceFile(
   const managedPaths = new Set(
     [...all.values()].flat().map((worktree) => normalizePath(worktree.path)),
   );
-  const cleaned = removeExistingManagedFolderEntries(original, managedPaths);
+  const cleaned = removeExistingManagedFolderEntries(
+    original,
+    managedPaths,
+    path.dirname(workspaceFile),
+  );
 
   const foldersNode = findFoldersArray(cleaned);
   if (!foldersNode) return "missingFolders";
 
-  const activePaths = readActiveManagedPathOrder(cleaned);
-  activePaths.push(normalizePath(target.path));
-
-  const block = buildManagedBlock(all, activePaths, target);
+  const selected = resolveWorktreeSelection(
+    all,
+    readActiveManagedPathOrder(original),
+    target.path,
+  );
+  const block = buildManagedBlock(all, selectedPaths(selected));
   const next = patchManagedBlock(cleaned, foldersNode, block);
   if (!next) return "missingFolders";
 
@@ -187,37 +183,89 @@ export async function checkWorktreeInWorkspaceFile(
   }
 
   await fs.writeFile(workspaceFile, next, "utf8");
-  log("wrote workspace file", {
-    worktree: target.name,
-    activePaths: activePaths.length,
-  });
+  log("wrote workspace file", { worktree: target.name });
   return "updated";
 }
 
-export async function getCheckedWorktreePaths(): Promise<Set<string>> {
-  const all = await listAllWorktrees();
-  const selected = getWorktreeSelection(all);
-  if (selected) return selected;
-
-  const folders = vscode.workspace.workspaceFolders;
-  if (folders)
-    return new Set(folders.map((folder) => normalizePath(folder.uri.fsPath)));
-
-  const workspaceFile = vscode.workspace.workspaceFile?.fsPath;
-  if (!workspaceFile) return new Set();
-  try {
-    return new Set(
-      readActiveManagedPathOrder(await fs.readFile(workspaceFile, "utf8")),
+function resolveWorktreeSelection(
+  all: Worktrees,
+  openPaths: string[],
+  targetPath?: string,
+): Map<BareRepository, Worktree> {
+  const candidates = [
+    ...(targetPath === undefined ? [] : [normalizePath(targetPath)]),
+    ...(getWorktreeSelection(all) ?? []),
+    ...openPaths.map(normalizePath),
+  ];
+  const selected = new Map<BareRepository, Worktree>();
+  for (const [repo, worktrees] of all) {
+    const available = new Map(
+      worktrees
+        .filter((tree) => !tree.prunable)
+        .map((tree) => [normalizePath(tree.path), tree]),
     );
+    const candidate = candidates.find((fsPath) => available.has(fsPath));
+    const active =
+      candidate !== undefined
+        ? available.get(candidate)
+        : repo.kind !== "regular"
+          ? available.values().next().value
+          : undefined;
+    if (active) selected.set(repo, active);
+  }
+  return selected;
+}
+
+function managedRepositories(
+  all: Worktrees,
+  selected: Map<BareRepository, Worktree>,
+): Worktrees {
+  return new Map([...all].filter(([repo]) => selected.has(repo)));
+}
+
+function selectedPaths(selected: Map<BareRepository, Worktree>): Set<string> {
+  return new Set([...selected.values()].map(({ path }) => normalizePath(path)));
+}
+
+async function workspaceFolderPaths(): Promise<string[]> {
+  const folders = vscode.workspace.workspaceFolders;
+  if (folders) return folders.map((folder) => folder.uri.fsPath);
+  const workspaceFile = vscode.workspace.workspaceFile;
+  if (workspaceFile?.scheme !== "file") return [];
+  try {
+    const workspace = parse(
+      await fs.readFile(workspaceFile.fsPath, "utf8"),
+      undefined,
+      {
+        allowTrailingComma: true,
+      },
+    ) as { folders?: ({ path?: unknown } | null)[] } | null;
+    if (Array.isArray(workspace?.folders)) {
+      return workspace.folders.flatMap((folder: { path?: unknown } | null) =>
+        typeof folder?.path === "string"
+          ? [path.resolve(path.dirname(workspaceFile.fsPath), folder.path)]
+          : [],
+      );
+    }
   } catch (error) {
     logError("failed to read active worktree paths", { workspaceFile, error });
-    return new Set();
   }
+  return [];
+}
+
+export async function getCheckedWorktreePaths(
+  all?: Worktrees,
+): Promise<Set<string>> {
+  return selectedPaths(
+    resolveWorktreeSelection(
+      all ?? (await listAllWorktrees()),
+      await workspaceFolderPaths(),
+    ),
+  );
 }
 
 export {
   buildManagedBlock,
-  chooseActiveWorktree,
   findExistingBlockRange,
   indentBlock,
   indentationAt,

@@ -46,13 +46,13 @@ Requirements: VS Code 1.90+ and `git` on your `PATH`.
 3. Choose **Add Existing Git Repository…** to add a local checkout or bare repository without changing it. For a remote, choose **Clone Git Repository…** and follow the generated setup instructions.
 4. Use **Add Worktree…**. In **Terminals by Worktree**, right-click a worktree and choose **Select Worktree** to focus it in Explorer. Switching terminal sessions does not change Explorer visibility.
 
-After switching branches outside the extension, right-click the worktree row in **Worktree** or **Terminals by Worktree** and choose **Refresh Branch Info**. This updates the displayed branch from local Git state; it does not fetch or pull.
+After switching branches outside the extension, right-click the worktree row in **Worktree** or **Terminals by Worktree** and choose **Refresh Branch Info**. This updates the displayed branch from local Git state; it does not fetch or pull. When a branch change is detected, the Explorer label of the selected regular worktree also follows the branch, except for the first workspace folder.
 
 You can also add a regular checkout, linked worktree, project folder containing `.bare`, or direct bare repo (such as `my-project.git`) as a VS Code workspace folder.
 
 ### Explorer focus for regular worktrees
 
-In a saved `.code-workspace`, Explorer focus hides nested checkouts using scoped excludes and switches worktrees opened as workspace roots without deleting files. Hidden checkouts remain in **Terminals by Worktree**, with their terminals still running. For root switching, put a stable folder outside the worktrees first in the workspace (for example, a containing folder or a separate workspace folder). VS Code can restart the extension host when the first root changes, so the extension won't replace it during a switch.
+In a saved `.code-workspace`, Explorer focus hides nested checkouts using scoped excludes and switches worktrees opened as workspace roots without deleting files. Hidden checkouts remain in **Terminals by Worktree**, with their terminals still running. When you select a regular Git worktree opened as an Explorer root, its folder label shows the project and branch, for example `main (feature/login)`. The first workspace folder is left untouched. For root switching, put a stable folder outside the worktrees first in the workspace (for example, a containing folder or a separate workspace folder). VS Code can restart the extension host when the first root changes, so the extension won't replace it during a switch.
 
 ### Optional: create a bare copy
 
@@ -70,7 +70,7 @@ Use a clean checkout on a committed branch. Push the branch to a trusted remote 
 | **Add Existing Git Repository…** | Add a local checkout or bare repository.             |
 | **Create Bare Copy…**            | Copy a regular checkout into a separate bare layout. |
 | **Add Worktree…**                | Create a branch worktree.                           |
-| **Select Worktree**              | Focus one worktree and hide the rest.               |
+| **Select Worktree**              | Focus one worktree in its repository and hide its siblings. |
 | **Open Terminal Here**           | Start a terminal scoped to that worktree.           |
 | **Change Worktree Color…**       | Customize a worktree color.                         |
 | **Remove Worktree**              | Run `git worktree remove`.                          |
@@ -135,7 +135,7 @@ the terminal history even though each update clears and redraws the viewport.
 
 ## Notes
 
-- Focus mode requires a VS Code workspace, not just an open folder. If you opened a folder, choose **File → Save Workspace As…**. The active selection is saved in the workspace file. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
+- Focus mode requires a VS Code workspace, not just an open folder. If you opened a folder, choose **File → Save Workspace As…**. Each bare repository starts with one selected worktree if it has an available checkout. Selections are saved in the workspace file and restored on startup. Switching worktrees in one repository leaves the other repositories’ selections in place. VS Code’s first workspace folder stays open even if it is not selected. For worktrees nested under an open workspace folder, focus mode writes one relative `files.exclude` and `search.exclude` rule per hidden worktree to that folder’s `.vscode/settings.json`. The next focus change replaces recognized legacy workspace-level rules.
 - Use **Worktree Manager: Reset Worktree Excludes** from the Command Palette or **Reset Worktree Excludes…** from the Worktree Manager menu to clear focus exclusions and the saved selection without changing workspace folders or unrelated exclusions.
 - Git remains the source of truth; the extension does not maintain a separate worktree database.
 - A single-folder window supports discovery and terminals; use a saved workspace to focus worktrees in Explorer.

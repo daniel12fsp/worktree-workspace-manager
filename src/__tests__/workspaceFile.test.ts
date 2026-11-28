@@ -8,7 +8,6 @@ import {
   hasWorkspaceFile,
   readActiveManagedPathOrder,
   buildManagedBlock,
-  chooseActiveWorktree,
   patchManagedBlock,
   findExistingBlockRange,
   indentationAt,
@@ -23,6 +22,8 @@ import {
 } from "../workspaceFile";
 import type { Worktree, BareRepository } from "../model";
 import * as vscode from "vscode";
+
+import { removeExistingManagedFolderEntries } from "../workspaceFileFormat";
 
 vi.mock("vscode", () => import("../__mocks__/vscode"));
 vi.mock("../logger", () => ({
@@ -152,51 +153,6 @@ describe("readActiveManagedPathOrder", () => {
   });
 });
 
-describe("chooseActiveWorktree", () => {
-  it("returns undefined for empty worktrees", () => {
-    expect(chooseActiveWorktree([], [], "key", "/path")).toBeUndefined();
-  });
-
-  it("returns matching worktree when repo key matches", () => {
-    const wt1 = makeWorktree({ path: "/tmp/wt1", name: "wt1" });
-    const wt2 = makeWorktree({ path: "/tmp/wt2", name: "wt2" });
-    const result = chooseActiveWorktree(
-      [wt1, wt2],
-      [],
-      "/repos/project/.bare",
-      "/tmp/wt2",
-    );
-    expect(result?.path).toBe("/tmp/wt2");
-  });
-
-  it("falls back to previous active path", () => {
-    const wt1 = makeWorktree({ path: "/tmp/wt1", name: "wt1" });
-    const result = chooseActiveWorktree(
-      [wt1],
-      ["/tmp/wt1"],
-      "other/.bare",
-      "/tmp/target",
-    );
-    expect(result?.path).toBe("/tmp/wt1");
-  });
-
-  it("falls back to first non-prunable worktree", () => {
-    const wt1 = makeWorktree({
-      path: "/tmp/wt1",
-      name: "wt1",
-      prunable: "reason",
-    });
-    const wt2 = makeWorktree({ path: "/tmp/wt2", name: "wt2" });
-    const result = chooseActiveWorktree(
-      [wt1, wt2],
-      [],
-      "other/.bare",
-      "/tmp/target",
-    );
-    expect(result?.path).toBe("/tmp/wt2");
-  });
-});
-
 describe("indentBlock", () => {
   it("adds indent to each line", () => {
     const result = indentBlock("line1\nline2", "  ");
@@ -247,9 +203,23 @@ describe("buildManagedBlock", () => {
   it("returns a string with BEGIN and END markers", () => {
     const wt = makeWorktree();
     const all = new Map([[makeRepo(), [wt]]]);
-    const result = buildManagedBlock(all, [], wt);
+    const result = buildManagedBlock(all, new Set([wt.path]));
     expect(result).toContain("// BEGIN worktreeManager");
     expect(result).toContain("// END worktreeManager");
+  });
+});
+
+describe("removeExistingManagedFolderEntries", () => {
+  it("removes relative worktree roots while keeping unrelated folders", () => {
+    const original =
+      '{ "folders": [{ "path": "feature" }, { "path": "notes" }] }';
+    const cleaned = removeExistingManagedFolderEntries(
+      original,
+      new Set(["/repos/feature"]),
+      "/repos",
+    );
+    expect(cleaned).not.toContain("feature");
+    expect(cleaned).toContain("notes");
   });
 });
 
@@ -354,12 +324,13 @@ describe("buildManagedBlock", () => {
     const wt1 = makeWorktree({ path: "/tmp/wt1", name: "wt1" });
     const wt2 = makeWorktree({ path: "/tmp/wt2", name: "wt2" });
     const all = new Map([[makeRepo(), [wt1, wt2]]]);
-    const block = buildManagedBlock(all, ["/tmp/wt1"], wt1);
-    expect(block).toContain("wt1");
-    expect(block).toContain("wt2");
+    const block = buildManagedBlock(all, new Set([wt1.path]));
+    expect(readActiveManagedPathOrder(`{ "folders": [\n${block}\n] }`)).toEqual(
+      [wt1.path],
+    );
   });
 
-  it("handles multiple repos", () => {
+  it("writes each repository's selected checkout", () => {
     const repo1 = makeRepo({
       label: "repo1.git",
       fsPath: "/repos/repo1",
@@ -376,37 +347,10 @@ describe("buildManagedBlock", () => {
       [repo1, [wt1]],
       [repo2, [wt2]],
     ]);
-    const block = buildManagedBlock(all, ["/tmp/wt1"], wt1);
-    expect(block).toContain("repo1.git");
-    expect(block).toContain("repo2.git");
-  });
-});
-
-describe("chooseActiveWorktree", () => {
-  it("returns first non-prunable when no previous active and different repo", () => {
-    const wt1 = makeWorktree({ path: "/tmp/wt1", name: "wt1" });
-    const result = chooseActiveWorktree(
-      [wt1],
-      [],
-      "other/.bare",
-      "/tmp/target",
+    const block = buildManagedBlock(all, new Set([wt1.path, wt2.path]));
+    expect(readActiveManagedPathOrder(`{ "folders": [\n${block}\n] }`)).toEqual(
+      [wt1.path, wt2.path],
     );
-    expect(result?.path).toBe("/tmp/wt1");
-  });
-
-  it("returns first worktree when all are prunable and different repo", () => {
-    const wt1 = makeWorktree({
-      path: "/tmp/wt1",
-      name: "wt1",
-      prunable: "yes",
-    });
-    const result = chooseActiveWorktree(
-      [wt1],
-      [],
-      "other/.bare",
-      "/tmp/target",
-    );
-    expect(result?.path).toBe("/tmp/wt1");
   });
 });
 
@@ -552,9 +496,22 @@ describe("hideBareRepositoryFolders", () => {
 });
 
 describe("getCheckedWorktreePaths", () => {
-  it("returns a set", async () => {
-    const result = await getCheckedWorktreePaths();
-    expect(result).toBeInstanceOf(Set);
+  it("returns no selection if there are no available worktrees", async () => {
+    const missing = makeWorktree({ prunable: true });
+    expect(
+      await getCheckedWorktreePaths(new Map([[missing.repo, [missing]]])),
+    ).toEqual(new Set());
+  });
+
+  it("falls back to the first available worktree when no workspace root matches", async () => {
+    const missing = makeWorktree({ path: "/tmp/missing", prunable: true });
+    const first = makeWorktree({ path: "/tmp/first", repo: missing.repo });
+    const second = makeWorktree({ path: "/tmp/second", repo: missing.repo });
+    expect(
+      await getCheckedWorktreePaths(
+        new Map([[missing.repo, [missing, first, second]]]),
+      ),
+    ).toEqual(new Set([first.path]));
   });
 });
 

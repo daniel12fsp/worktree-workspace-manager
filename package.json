@@ -165,7 +165,7 @@
           },
           "default": [],
           "scope": "window",
-          "description": "Absolute paths of the active worktrees. Managed by Worktree Manager."
+          "description": "Absolute paths of selected worktrees, at most one per repository. Managed by Worktree Manager."
         },
         "worktreeManager.colors": {
           "type": "object",

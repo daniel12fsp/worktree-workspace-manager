@@ -1591,7 +1591,10 @@ describe("EmbeddedTerminalViewProvider", () => {
       );
     }
     expect(mockReadBranch).toHaveBeenCalledTimes(3);
-    expect(explorerListener).toHaveBeenCalledTimes(2);
+    expect(explorerListener.mock.calls).toEqual([
+      [worktree.path],
+      [worktree.path],
+    ]);
     expect(mockListAllWorktrees).toHaveBeenCalledTimes(2);
     provider.dispose();
   });
@@ -1644,7 +1647,7 @@ describe("EmbeddedTerminalViewProvider", () => {
       await (provider as any).renderSessionsPromise;
     }
 
-    expect(explorerListener).toHaveBeenCalledOnce();
+    expect(explorerListener).toHaveBeenCalledExactlyOnceWith(mainWorktree.path);
     expect(mockListAllWorktrees).toHaveBeenCalled();
     expect(mockWebview.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({

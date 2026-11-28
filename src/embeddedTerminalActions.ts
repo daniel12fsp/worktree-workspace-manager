@@ -88,7 +88,7 @@ export abstract class EmbeddedTerminalActions extends EmbeddedTerminalRender {
               "embedded check worktree: finished close non-selected editor tabs",
               { worktree: worktree.name },
             );
-            this.explorerWorktreeChanged.fire();
+            this.explorerWorktreeChanged.fire(undefined);
             this.invalidateWorkspaceStateCache();
             void this.renderSessions();
             if (result === "rootFoldersCannotBeHidden") {

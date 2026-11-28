@@ -15,7 +15,7 @@ export abstract class EmbeddedTerminalWorktreeMessages extends EmbeddedTerminalR
     return {
       setExplorerWorktree: async () => {
         const worktree = await this.findWorktree(String(message.path));
-        log("TERMINALS BY WORKTREE checkbox: set active worktree", {
+        log("Terminals by Worktree: select worktree", {
           path: String(message.path),
           found: Boolean(worktree),
           repo: worktree?.repo.label,

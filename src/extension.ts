@@ -30,7 +30,11 @@ import {
 } from "./extensionWorkspaceCommands";
 import { menuItems } from "./extensionMenu";
 import { registerTerminalCommands } from "./extensionTerminalCommands";
-import { hideBareRepositoryFolders } from "./workspaceFile";
+import {
+  restoreWorktreeSelection,
+  syncSelectedRegularWorkspaceFolderNames,
+} from "./workspaceFile";
+import { selectionSetting } from "./worktreeSelectionSettings";
 import { resetWorktreeExcludes } from "./resetWorktreeExcludes";
 import { registerWorkspaceSetup } from "./workspaceSetup";
 import { repositoryPathsSetting } from "./repositoryRegistry";
@@ -57,8 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: { retainContextWhenHidden: true },
     },
   );
-
-  void hideBareRepositoryFolders();
+  void restoreWorktreeSelection();
   void updateWorktreeViewContexts();
 
   let selectedWorktree: Worktree | undefined;
@@ -70,16 +73,13 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       await profileAsync("extension.refreshAll", async () => {
         worktreeProvider.refresh();
-        await hideBareRepositoryFolders();
         await updateWorktreeViewContexts();
       });
     } catch (error) {
       logError("extension refresh failed", { error });
     }
   });
-  const refreshAll = () => {
-    void scheduleRefresh();
-  };
+  const refreshAll = () => void scheduleRefresh();
 
   const refreshTerminalsUnlessSuppressed = () => {
     if (Date.now() < suppressTerminalRefreshUntil) return;
@@ -99,8 +99,10 @@ export function activate(context: vscode.ExtensionContext): void {
       selectedRepo =
         node instanceof RepoNode ? node.repo : selectedWorktree?.repo;
     }),
-    terminalProvider.onDidChangeExplorerWorktree(() => {
+    terminalProvider.onDidChangeExplorerWorktree((branchChangedAt) => {
       refreshAll();
+      if (branchChangedAt !== undefined)
+        void syncSelectedRegularWorkspaceFolderNames(branchChangedAt);
       terminalProvider.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -114,7 +116,7 @@ export function activate(context: vscode.ExtensionContext): void {
       } else if (
         event.affectsConfiguration("files.exclude") ||
         event.affectsConfiguration("search.exclude") ||
-        event.affectsConfiguration("worktreeManager.activeWorktreePaths") ||
+        event.affectsConfiguration(selectionSetting) ||
         event.affectsConfiguration(repositoryPathsSetting)
       ) {
         refreshAll();
@@ -130,6 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
       "worktreeManager.refreshWorktreeBranch",
       async () => {
         await scheduleRefresh();
+        await syncSelectedRegularWorkspaceFolderNames();
         terminalProvider.refresh();
       },
     ),

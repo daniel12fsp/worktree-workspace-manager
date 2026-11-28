@@ -27,7 +27,10 @@ import { registeredRepositoryPaths } from "../repositoryRegistry";
 import {
   checkWorktreeInLiveWorkspace,
   getCheckedWorktreePaths,
+  restoreWorktreeSelection,
+  syncSelectedRegularWorkspaceFolderNames,
 } from "../workspaceFile";
+import { selectionSetting } from "../worktreeSelectionSettings";
 import { workspaceFolderRepos } from "../terminalWorkspaceHelpers";
 import { __resetConfig } from "../__mocks__/vscode";
 
@@ -109,6 +112,249 @@ async function worktreeAt(dir: string): Promise<Worktree> {
   return worktree;
 }
 
+const selectionConfig = () =>
+  vscode.workspace.getConfiguration(undefined, null);
+const savedSelection = () =>
+  selectionConfig().inspect(selectionSetting)?.workspaceValue;
+const saveSelection = (paths: string[]) =>
+  selectionConfig().update(
+    selectionSetting,
+    paths,
+    vscode.ConfigurationTarget.Workspace,
+  );
+const getFolders = () =>
+  vscode.workspace.workspaceFolders!.map(({ uri }) => uri.fsPath);
+
+function trackFolderUpdates() {
+  vi.mocked(vscode.workspace.updateWorkspaceFolders).mockImplementation(
+    (start, count, ...added) => {
+      const folders = [...vscode.workspace.workspaceFolders!];
+      folders.splice(
+        start,
+        count ?? 0,
+        ...added.map(({ uri, name }) => ({
+          uri,
+          name: name ?? path.basename(uri.fsPath),
+          index: -1,
+        })),
+      );
+      Object.assign(vscode.workspace, {
+        workspaceFolders: folders.map((folder, index) => ({
+          ...folder,
+          index,
+        })),
+      });
+      return true;
+    },
+  );
+}
+
+describe("per-repository worktree selection", () => {
+  afterEach(() => {
+    vi.mocked(vscode.workspace.updateWorkspaceFolders).mockImplementation(
+      () => true,
+    );
+  });
+
+  it("restores the first valid saved path and migrates a legacy multi-selection", async () => {
+    const linked = path.join(root, "feature");
+    git(main, "worktree", "add", "-b", "feature", linked);
+    setFolders(main, root, linked);
+    await saveSelection([path.join(root, "missing"), linked, main]);
+    trackFolderUpdates();
+
+    await restoreWorktreeSelection();
+    expect(savedSelection()).toEqual([linked]);
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([linked]));
+    expect(getFolders()).toEqual([main, root, linked]);
+    expect(vscode.workspace.updateWorkspaceFolders).not.toHaveBeenCalled();
+    const scope = vscode.workspace.getConfiguration(
+      undefined,
+      vscode.Uri.file(root),
+    );
+    expect(scope.inspect("files.exclude")?.workspaceFolderValue).toEqual({
+      "main checkout": true,
+    });
+  });
+
+  it.each([{ paths: [] }, { paths: ["/no-longer-a-worktree"] }])(
+    "falls back to workspace order when saved paths are $paths",
+    async ({ paths }) => {
+      const linked = path.join(root, "feature");
+      git(main, "worktree", "add", "-b", "feature", linked);
+      setFolders(root, linked, main);
+      await saveSelection(paths);
+      trackFolderUpdates();
+
+      expect(await getCheckedWorktreePaths()).toEqual(new Set([linked]));
+      await restoreWorktreeSelection();
+      expect(savedSelection()).toEqual([linked]);
+      expect(getFolders()).toEqual([root, linked]);
+    },
+  );
+
+  it("restores and switches frontend and backend selections independently", async () => {
+    const frontend = path.join(root, "fe-project");
+    const backend = path.join(root, "be-project");
+    for (const [repo, prefix] of [
+      [frontend, "fe"],
+      [backend, "be"],
+    ]) {
+      git(root, "clone", "--bare", "--no-local", "--template=", main, repo);
+      for (const suffix of ["1", "2"]) {
+        const branch = `${prefix}-${suffix}`;
+        git(repo, "worktree", "add", "-b", branch, path.join(repo, branch));
+      }
+    }
+    const fe1 = path.join(frontend, "fe-1");
+    const fe2 = path.join(frontend, "fe-2");
+    const be1 = path.join(backend, "be-1");
+    const be2 = path.join(backend, "be-2");
+    setFolders(frontend, backend, main, root);
+    trackFolderUpdates();
+    // An older workspace saved only the backend selection.
+    await saveSelection([be2]);
+
+    await restoreWorktreeSelection();
+    expect(savedSelection()).toEqual([be2, fe1, main].sort());
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([fe1, be2, main]));
+
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(fe2))).toBe(
+      "updated",
+    );
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(be1))).toBe(
+      "updated",
+    );
+    expect(savedSelection()).toEqual([be1, fe2, main].sort());
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([fe2, be1, main]));
+    for (const [repo, hidden] of [
+      [frontend, "fe-1"],
+      [backend, "be-2"],
+    ]) {
+      const scope = vscode.workspace.getConfiguration(
+        undefined,
+        vscode.Uri.file(repo),
+      );
+      expect(scope.inspect("files.exclude")?.workspaceFolderValue).toEqual({
+        [hidden]: true,
+      });
+    }
+
+    // Normalize duplicate choices per repository, not across repositories.
+    setFolders(frontend, backend, main, root, fe1, fe2, be2);
+    await saveSelection([fe2, fe1, be2, be1]);
+    await restoreWorktreeSelection();
+    expect(savedSelection()).toEqual([be2, fe2, main].sort());
+    expect(getFolders()).toEqual([frontend, backend, main, root, fe2, be2]);
+  });
+
+  it("uses the switched regular worktree before VS Code publishes the new configuration", async () => {
+    const linked = path.join(root, "test");
+    git(main, "worktree", "add", "-b", "test", linked);
+    setFolders(root, main);
+    await saveSelection([main]);
+    trackFolderUpdates();
+
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    const original = getConfiguration.getMockImplementation()!;
+    getConfiguration.mockImplementation((...args) => {
+      const config = original(...args);
+      return {
+        ...config,
+        inspect: (key) =>
+          key === selectionSetting
+            ? { key, workspaceValue: [main] }
+            : config.inspect(key),
+      } as typeof config;
+    });
+    try {
+      expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
+        "updated",
+      );
+      expect(getFolders()).not.toContain(main);
+      expect(await getCheckedWorktreePaths()).toEqual(new Set([linked]));
+    } finally {
+      getConfiguration.mockImplementation(original);
+    }
+
+    expect(savedSelection()).toEqual([linked]);
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([linked]));
+    await saveSelection([main]);
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([main]));
+  });
+
+  it("keeps the selected Explorer root label in sync after branch switches and detach", async () => {
+    const linked = path.join(root, "linked-directory");
+    git(main, "worktree", "add", "-b", "original-branch", linked);
+    const notes = path.join(root, "notes");
+    mkdirSync(notes);
+    setFolders(root, linked, notes);
+    trackFolderUpdates();
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
+      "updated",
+    );
+    const update = vi.mocked(vscode.workspace.updateWorkspaceFolders);
+    update.mockClear();
+
+    git(linked, "switch", "-c", "topic/new-branch");
+    invalidateModelCache();
+    await syncSelectedRegularWorkspaceFolderNames(linked);
+    expect(update).toHaveBeenCalledExactlyOnceWith(1, 1, {
+      uri: vscode.Uri.file(linked),
+      name: "main checkout (topic/new-branch)",
+    });
+    await syncSelectedRegularWorkspaceFolderNames();
+    expect(update).toHaveBeenCalledTimes(1);
+
+    git(linked, "switch", "--detach");
+    invalidateModelCache();
+    await syncSelectedRegularWorkspaceFolderNames();
+    expect(update).toHaveBeenLastCalledWith(1, 1, {
+      uri: vscode.Uri.file(linked),
+      name: "main checkout (detached)",
+    });
+    expect(getFolders()).toEqual([root, linked, notes]);
+    expect(savedSelection()).toEqual([linked]);
+  });
+
+  it("does not sync labels for the first root, inactive worktrees, or bare worktrees", async () => {
+    const linked = path.join(root, "linked");
+    git(main, "worktree", "add", "-b", "linked", linked);
+    const bare = path.join(root, "bare.git");
+    git(root, "clone", "--bare", "--no-local", "--template=", main, bare);
+    const bareTree = path.join(bare, "bare-worktree");
+    git(bare, "worktree", "add", "-b", "feature", bareTree);
+    setFolders(main, linked, bare, bareTree);
+    await saveSelection([main, bareTree]);
+
+    await syncSelectedRegularWorkspaceFolderNames();
+    expect(vscode.workspace.updateWorkspaceFolders).not.toHaveBeenCalled();
+  });
+
+  it("keeps bare selections when switching regular repository roots", async () => {
+    const bare = path.join(root, "bare.git");
+    git(root, "clone", "--bare", "--no-local", "--template=", main, bare);
+    const bareTree = path.join(bare, "feature");
+    git(bare, "worktree", "add", "-b", "feature", bareTree);
+    const linked = path.join(root, "regular-linked");
+    git(main, "worktree", "add", "-b", "linked", linked);
+    setFolders(root, main, bare);
+    trackFolderUpdates();
+    await restoreWorktreeSelection();
+    expect(savedSelection()).toEqual([bareTree, main].sort());
+
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
+      "updated",
+    );
+    expect(savedSelection()).toEqual([bareTree, linked].sort());
+    expect(await getCheckedWorktreePaths()).toEqual(
+      new Set([bareTree, linked]),
+    );
+    expect(getFolders()).toEqual([root, bare]);
+    expect(registeredRepositoryPaths()).toEqual([main]);
+  });
+});
+
 describe("regular Git worktree integration", () => {
   it("deduplicates main and linked roots and discovers a repository from its linked root alone", async () => {
     const linked = path.join(root, "feature");
@@ -138,7 +384,7 @@ describe("regular Git worktree integration", () => {
     const anchor = path.join(root, "anchor");
     mkdirSync(anchor);
     const linked = path.join(root, "feature");
-    git(main, "worktree", "add", "-b", "feature", linked);
+    git(main, "worktree", "add", "-b", "topic/login", linked);
     setFolders(anchor, main);
     const update = vi.mocked(vscode.workspace.updateWorkspaceFolders);
     update.mockImplementationOnce((_start, _count, ...additions) => {
@@ -151,9 +397,9 @@ describe("regular Git worktree integration", () => {
     );
     expect(update).toHaveBeenCalledWith(1, 1, {
       uri: vscode.Uri.file(linked),
-      name: "main checkout: feature",
+      name: "main checkout (topic/login)",
     });
-    expect(await getCheckedWorktreePaths()).toEqual(new Set([anchor, linked]));
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([linked]));
     expect((await worktreeAt(main)).branch).toBe("main");
     expect(readFileSync(path.join(main, "tracked.txt"), "utf8")).toBe(
       "original\n",
@@ -163,8 +409,36 @@ describe("regular Git worktree integration", () => {
     );
     expect(update).toHaveBeenLastCalledWith(1, 1, {
       uri: vscode.Uri.file(main),
-      name: "main checkout: main checkout",
+      name: "main checkout (main)",
     });
+  });
+
+  it("updates the label of an already-open regular worktree without moving it", async () => {
+    const linked = path.join(root, "directory-name");
+    git(main, "worktree", "add", "-b", "feature/branch-name", linked);
+    setFolders(root, linked);
+    const update = vi.mocked(vscode.workspace.updateWorkspaceFolders);
+    update.mockImplementationOnce((start, _count, entry) => {
+      Object.assign(vscode.workspace, {
+        workspaceFolders: vscode.workspace.workspaceFolders!.map((folder) =>
+          folder.index === start ? { ...folder, name: entry.name } : folder,
+        ),
+      });
+      return true;
+    });
+
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
+      "updated",
+    );
+    expect(update).toHaveBeenCalledWith(1, 1, {
+      uri: vscode.Uri.file(linked),
+      name: "main checkout (feature/branch-name)",
+    });
+    expect(getFolders()).toEqual([root, linked]);
+    expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
+      "updated",
+    );
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it("uses scoped excludes for descendants and still discovers the checkout after hiding its root", async () => {
@@ -214,7 +488,7 @@ describe("regular Git worktree integration", () => {
     expect(await checkWorktreeInLiveWorkspace(await worktreeAt(linked))).toBe(
       "failed",
     );
-    expect(await getCheckedWorktreePaths()).toEqual(new Set([root, main]));
+    expect(await getCheckedWorktreePaths()).toEqual(new Set([main]));
     expect(registeredRepositoryPaths()).toEqual([]);
   });
 

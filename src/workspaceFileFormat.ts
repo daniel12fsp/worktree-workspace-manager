@@ -27,6 +27,7 @@ export function findFoldersArray(text: string): JsonNode | undefined {
 export function removeExistingManagedFolderEntries(
   text: string,
   managedPaths: Set<string>,
+  workspaceDirectory: string,
 ): string {
   let next = text;
 
@@ -46,7 +47,9 @@ export function removeExistingManagedFolderEntries(
       const value = getNodeValue(child) as { path?: unknown } | undefined;
       return (
         typeof value?.path === "string" &&
-        managedPaths.has(normalizePath(value.path))
+        managedPaths.has(
+          normalizePath(path.resolve(workspaceDirectory, value.path)),
+        )
       );
     });
 
@@ -85,57 +88,33 @@ export function readActiveManagedPathOrder(text: string): string[] {
   return active;
 }
 
+export function managedWorkspaceFolderName(worktree: Worktree): string {
+  const { repo, branch, name } = worktree;
+  return repo.kind === "regular"
+    ? `${repo.label} (${branch ?? "detached"})`
+    : `${repo.label}: ${name}`;
+}
+
 export function buildManagedBlock(
   all: Map<unknown, Worktree[]>,
-  previousActivePaths: string[],
-  target: Worktree,
+  selected: ReadonlySet<string>,
 ): string {
   const lines: string[] = [BEGIN_MARKER];
-  const targetRepoKey = repoKey(target);
-  const targetPath = normalizePath(target.path);
+  const remaining = new Set(selected);
 
-  for (const [, worktrees] of all) {
-    const active = chooseActiveWorktree(
-      worktrees,
-      previousActivePaths,
-      targetRepoKey,
-      targetPath,
-    );
+  for (const worktrees of all.values()) {
     for (const worktree of worktrees) {
-      const entry = `{ "name": ${JSON.stringify(`${worktree.repo.label}: ${worktree.name}`)}, "path": ${JSON.stringify(toAbsolutePath(worktree.path))} },`;
-      lines.push(
-        normalizePath(worktree.path) === normalizePath(active?.path ?? "")
-          ? entry
-          : `// ${entry}`,
-      );
+      const entry = `{ "name": ${JSON.stringify(managedWorkspaceFolderName(worktree))}, "path": ${JSON.stringify(toAbsolutePath(worktree.path))} },`;
+      if (remaining.delete(normalizePath(worktree.path))) {
+        lines.push(entry);
+      } else {
+        lines.push(`// ${entry}`);
+      }
     }
   }
 
   lines.push(END_MARKER);
   return lines.join("\n");
-}
-
-export function chooseActiveWorktree(
-  worktrees: Worktree[],
-  previousActivePaths: string[],
-  targetRepoKey: string,
-  targetPath: string,
-): Worktree | undefined {
-  if (!worktrees.length) return undefined;
-  if (repoKey(worktrees[0]) === targetRepoKey) {
-    return (
-      worktrees.find(
-        (worktree) => normalizePath(worktree.path) === targetPath,
-      ) ?? worktrees[0]
-    );
-  }
-  for (const activePath of previousActivePaths) {
-    const matching = worktrees.find(
-      (worktree) => normalizePath(worktree.path) === activePath,
-    );
-    if (matching) return matching;
-  }
-  return worktrees.find((worktree) => !worktree.prunable) ?? worktrees[0];
 }
 
 export function patchManagedBlock(

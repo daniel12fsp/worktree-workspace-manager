@@ -17,7 +17,9 @@ import {
 export abstract class EmbeddedTerminalStore {
   protected view: vscode.WebviewView | undefined;
   protected readonly sessions = new Map<string, EmbeddedSession>();
-  protected readonly explorerWorktreeChanged = new vscode.EventEmitter<void>();
+  protected readonly explorerWorktreeChanged = new vscode.EventEmitter<
+    string | undefined
+  >();
   readonly onDidChangeExplorerWorktree = this.explorerWorktreeChanged.event;
   protected activeSessionId: string | undefined;
   protected terminalOrderSeq = 0;
@@ -46,9 +48,7 @@ export abstract class EmbeddedTerminalStore {
   protected workspaceStatePromise: Promise<WorkspaceTerminalState> | undefined;
   protected workspaceStatePromiseSignature: string | undefined;
   protected workspaceStateVersion = 0;
-
   constructor(protected readonly extensionUri: vscode.Uri) {}
-
   protected abstract renderSessions(): Promise<void>;
   protected abstract invalidateWorkspaceStateCache(): void;
   protected abstract removeSessionFromWorktreeIndex(
