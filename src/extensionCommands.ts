@@ -18,11 +18,7 @@ import {
   invalidateModelCache,
 } from "./model";
 const execFileAsync = promisify(execFile);
-import {
-  bareCloneSetupScript,
-  inferRepositoryRootName,
-  defaultWorktreeParent,
-} from "./extensionUtils";
+import { defaultWorktreeParent } from "./extensionUtils";
 import { pickRepo, pickWorktree, runGit } from "./extensionWorkspaceCommands";
 export async function updateWorktreeViewContexts(): Promise<void> {
   const hasWorkspace = Boolean(vscode.workspace.workspaceFile);
@@ -208,60 +204,6 @@ export function ensureWorkspaceForConfigurationFeature(): boolean {
   );
   return false;
 }
-export async function cloneBareRepository(): Promise<void> {
-  log("clone bare repository invoked");
-  const remoteUrlInput = await vscode.window.showInputBox({
-    prompt: "Git remote URL to clone as a git repository",
-    placeHolder: "git@github.com:owner/project.git",
-  });
-  const remoteUrl = remoteUrlInput?.trim();
-  if (!remoteUrl) {
-    log("clone bare repository cancelled: no remote URL");
-    return;
-  }
-  log("clone bare repository remote accepted", { remoteUrl });
-
-  const folderChoice = await vscode.window.showOpenDialog({
-    canSelectFiles: false,
-    canSelectFolders: true,
-    canSelectMany: false,
-    openLabel: "Clone Git Repo Here",
-    title: "Choose the directory that will contain the git repository",
-  });
-  const parentDir = folderChoice?.[0]?.fsPath;
-  if (!parentDir) {
-    log("clone bare repository cancelled: no parent directory");
-    return;
-  }
-  log("clone bare repository parent selected", { parentDir });
-
-  const defaultRepoPath = path.join(
-    parentDir,
-    inferRepositoryRootName(remoteUrl),
-  );
-  const repoPathInput = await vscode.window.showInputBox({
-    prompt: "Repository workspace path (bare metadata will be stored in .bare)",
-    value: defaultRepoPath,
-  });
-  const repoPath = repoPathInput?.trim();
-  if (!repoPath) {
-    log("clone bare repository cancelled: no repository path");
-    return;
-  }
-  log("clone bare repository path accepted", { repoPath });
-
-  const script = bareCloneSetupScript(remoteUrl, repoPath);
-  const document = await vscode.workspace.openTextDocument({
-    content: script,
-    language: "shellscript",
-  });
-  await vscode.window.showTextDocument(document);
-  log("clone bare repository setup commands opened", { remoteUrl, repoPath });
-  void vscode.window.showInformationMessage(
-    "Git repository setup commands opened. Run them in a terminal, then use Add Existing Git Repository…",
-  );
-}
-
 export async function localBranchExists(
   repo: BareRepository,
   branch: string,

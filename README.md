@@ -33,7 +33,7 @@ You also need VS Code 1.90+ and Git on your `PATH`.
 ## Quick start
 
 1. Open or create a `.code-workspace` using the steps above.
-2. Open the Command Palette and run **Worktree Manager: Show Menu**. Choose **Add Existing Git Repository…** for a local Git checkout or bare repository, or **Clone Git Repository…** to set up a bare layout from a remote. Repositories already in the workspace are discovered automatically.
+2. Use VS Code’s **File → Add Folder to Workspace…** to add a local checkout or bare repository. To start from a remote, clone it with Git first, then add its folder. The extension discovers repositories in the workspace automatically.
 3. Use **Add Worktree…** to check out another branch in its own folder. In **Terminals by Worktree**, right-click that worktree and choose **Select Worktree** to focus it in Explorer. Use the **+** button on its row to start a shell in that checkout.
 
 ## Regular and bare repositories
@@ -71,8 +71,6 @@ Use a clean checkout on a committed branch. Push the branch to a trusted remote 
 
 | Command                          | Purpose                                             |
 | -------------------------------- | --------------------------------------------------- |
-| **Clone Git Repository…**        | Create the bare-repo worktree layout from a remote. |
-| **Add Existing Git Repository…** | Add a local checkout or bare repository.             |
 | **Create Bare Copy…**            | Copy a regular checkout into a separate bare layout. |
 | **Add Worktree…**                | Create a branch worktree.                           |
 | **Select Worktree**              | Focus one worktree in its repository and hide its siblings. |
@@ -81,22 +79,6 @@ Use a clean checkout on a committed branch. Push the branch to a trusted remote 
 | **Change Worktree Color…**       | Customize a worktree color.                         |
 | **Remove Worktree**              | Run `git worktree remove`.                          |
 | **Fetch / Prune Stale**          | Keep repository metadata current.                   |
-
-## Terminal keyboard shortcuts
-
-| Action | Linux / Windows | macOS |
-| --- | --- | --- |
-| Focus active embedded terminal | `Ctrl+Alt+Shift+T` | `Cmd+Option+Shift+T` |
-| Select terminal above | `Ctrl+Alt+Shift+Up` | `Cmd+Option+Shift+Up` |
-| Select terminal below | `Ctrl+Alt+Shift+Down` | `Cmd+Option+Shift+Down` |
-
-Terminal selection follows the visible order and wraps at either end. These are
-VS Code default keybindings rather than hard-coded listeners. Change or remove
-them with **Preferences: Open Keyboard Shortcuts** or in `keybindings.json`.
-
-Embedded terminals are not restored after the extension or VS Code stops. On
-shutdown, running foreground commands are interrupted and their shells receive
-a hangup signal. Detached commands such as `nohup` jobs may continue running.
 
 ## Settings
 

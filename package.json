@@ -45,8 +45,6 @@
     "onCommand:worktreeManager.refreshWorktreeBranch",
     "onCommand:worktreeManager.resetWorktreeExcludes",
     "onCommand:worktreeManager.showMenu",
-    "onCommand:worktreeManager.cloneBareRepository",
-    "onCommand:worktreeManager.addExistingBareRepository",
     "onCommand:worktreeManager.transformInBareGit",
     "onCommand:worktreeManager.addWorktree",
     "onCommand:worktreeManager.removeBareRepository",
@@ -237,14 +235,6 @@
         "command": "worktreeManager.resetWorktreeExcludes",
         "title": "Reset Worktree Excludes",
         "category": "Worktree Manager"
-      },
-      {
-        "command": "worktreeManager.cloneBareRepository",
-        "title": "Clone Git Repository…"
-      },
-      {
-        "command": "worktreeManager.addExistingBareRepository",
-        "title": "Add Existing Git Repository…"
       },
       {
         "command": "worktreeManager.addWorktree",

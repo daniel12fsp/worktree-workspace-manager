@@ -5,8 +5,6 @@ import {
   syncSelectedRegularWorkspaceFolderNames,
 } from "../workspaceFile";
 import {
-  shellQuote,
-  inferRepositoryRootName,
   defaultWorktreeParent,
   workspaceFileParent,
   workspaceFileBaseName,
@@ -183,62 +181,6 @@ it("refreshes local branch data and both views on demand", async () => {
   ).toHaveBeenCalledOnce();
 });
 
-describe("shellQuote", () => {
-  it("wraps in single quotes", () => {
-    expect(shellQuote("hello")).toBe("'hello'");
-  });
-
-  it("escapes single quotes", () => {
-    expect(shellQuote("it's")).toBe("'it'\\''s'");
-  });
-
-  it("handles empty string", () => {
-    expect(shellQuote("")).toBe("''");
-  });
-
-  it("handles path with spaces", () => {
-    expect(shellQuote("/path/to/my project")).toBe("'/path/to/my project'");
-  });
-});
-
-describe("inferRepositoryRootName", () => {
-  it("extracts name from git@ URL", () => {
-    expect(inferRepositoryRootName("git@github.com:owner/project.git")).toBe(
-      "project",
-    );
-  });
-
-  it("extracts name from https URL", () => {
-    expect(
-      inferRepositoryRootName("https://github.com/owner/project.git"),
-    ).toBe("project");
-  });
-
-  it("removes trailing .git", () => {
-    expect(inferRepositoryRootName("https://example.com/repo.git")).toBe(
-      "repo",
-    );
-  });
-
-  it("handles URL without .git", () => {
-    expect(inferRepositoryRootName("https://example.com/repo")).toBe("repo");
-  });
-
-  it("handles trailing slashes", () => {
-    expect(inferRepositoryRootName("https://example.com/repo/")).toBe("repo");
-  });
-
-  it("returns 'repository' for empty input", () => {
-    expect(inferRepositoryRootName("")).toBe("repository");
-  });
-
-  it("handles SSH URL with port", () => {
-    expect(inferRepositoryRootName("git@github.com:22:owner/project.git")).toBe(
-      "project",
-    );
-  });
-});
-
 describe("defaultWorktreeParent", () => {
   it("returns repo root when gitDir is .bare", () => {
     const repo: BareRepository = {
@@ -367,7 +309,7 @@ describe("menuItems", () => {
 
   it("returns repo-first order when no worktree selected", () => {
     const items = menuItems(false);
-    expect(items[0].label).toBe("Clone Git Repository…");
+    expect(items[0].label).toBe("Add Worktree…");
     expect(items.some((i) => i.label === "Fetch")).toBe(true);
   });
 

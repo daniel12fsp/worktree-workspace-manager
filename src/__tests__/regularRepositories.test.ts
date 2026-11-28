@@ -13,10 +13,7 @@ import * as vscode from "vscode";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBareCopy, inspectBareCopySource } from "../bareCopy";
 import { addWorktree, updateWorktreeViewContexts } from "../extensionCommands";
-import {
-  addExistingBareRepository,
-  transformInBareGit,
-} from "../extensionRepositoryCommands";
+import { transformInBareGit } from "../extensionRepositoryCommands";
 import {
   getWorkspaceRepositories,
   invalidateModelCache,
@@ -490,18 +487,6 @@ describe("regular Git worktree integration", () => {
     );
     expect(await getCheckedWorktreePaths()).toEqual(new Set([main]));
     expect(registeredRepositoryPaths()).toEqual([]);
-  });
-
-  it("adds an existing regular checkout as a workspace folder without converting it", async () => {
-    setFolders(root);
-    vi.mocked(vscode.window.showOpenDialog).mockResolvedValueOnce([
-      vscode.Uri.file(main),
-    ]);
-    await addExistingBareRepository();
-    expect(vscode.workspace.updateWorkspaceFolders).toHaveBeenCalledWith(1, 0, {
-      uri: vscode.Uri.file(main),
-    });
-    expect(git(main, "rev-parse", "--is-bare-repository").trim()).toBe("false");
   });
 
   it("adds worktrees through the same command for regular and bare repositories", async () => {

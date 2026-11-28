@@ -26,7 +26,7 @@ export async function importBareCopyAndReload(created: string): Promise<void> {
   } catch (error) {
     logError("bare copy workspace import failed", { created, error });
     void vscode.window.showErrorMessage(
-      `Verified bare copy created at ${created}, but automatic import and reload did not complete. ${formatErrorMessage(error)} Use Add Existing Git Repository… if the folder is not in Explorer.`,
+      `Verified bare copy created at ${created}, but automatic import and reload did not complete. ${formatErrorMessage(error)} Use File → Add Folder to Workspace… if the folder is not in Explorer.`,
     );
   }
 }

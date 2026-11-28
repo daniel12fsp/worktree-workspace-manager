@@ -10,71 +10,11 @@ import { importBareCopyAndReload } from "./workspaceRepositoryImport";
 export function registerRepositoryCommands(): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand(
-      "worktreeManager.addExistingBareRepository",
-      addExistingBareRepository,
-    ),
-    vscode.commands.registerCommand(
       "worktreeManager.transformInBareGit",
       (repoPath?: unknown) =>
         transformInBareGit(typeof repoPath === "string" ? repoPath : undefined),
     ),
   ];
-}
-
-export async function addExistingBareRepository(): Promise<void> {
-  const folder = await pickLocalFolder(
-    "Choose an existing Git repository folder",
-    "Add Git Repository",
-  );
-  if (!folder) return;
-  if (!(await discoverRepository(folder.fsPath))) {
-    void vscode.window.showErrorMessage(
-      "Choose the folder of a local Git repository or worktree.",
-    );
-    return;
-  }
-  await addRepositoryFolder(folder);
-}
-
-async function pickLocalFolder(
-  title: string,
-  openLabel?: string,
-): Promise<vscode.Uri | undefined> {
-  const folder = (
-    await vscode.window.showOpenDialog({
-      canSelectFiles: false,
-      canSelectFolders: true,
-      canSelectMany: false,
-      openLabel,
-      title,
-    })
-  )?.[0];
-  if (folder && folder.scheme !== "file") {
-    void vscode.window.showErrorMessage(
-      "Choose a local Git repository or worktree.",
-    );
-    return;
-  }
-  return folder;
-}
-
-async function addRepositoryFolder(folder: vscode.Uri): Promise<void> {
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  if (
-    folders.some(
-      ({ uri }) => path.resolve(uri.fsPath) === path.resolve(folder.fsPath),
-    )
-  )
-    return;
-  if (!folders.length && !vscode.workspace.workspaceFile) {
-    await vscode.commands.executeCommand("vscode.openFolder", folder);
-  } else if (
-    !vscode.workspace.updateWorkspaceFolders(folders.length, 0, { uri: folder })
-  ) {
-    void vscode.window.showErrorMessage(
-      "VS Code did not add the repository folder to the workspace.",
-    );
-  }
 }
 
 async function pickRegularRepository(): Promise<string | undefined> {

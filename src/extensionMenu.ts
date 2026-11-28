@@ -20,14 +20,6 @@ export function menuItems(
         ]),
   ];
   const repoActions = [
-    {
-      label: "Clone Git Repository…",
-      command: "worktreeManager.cloneBareRepository",
-    },
-    {
-      label: "Add Existing Git Repository…",
-      command: "worktreeManager.addExistingBareRepository",
-    },
     ...(regularRepoPath
       ? [
           {

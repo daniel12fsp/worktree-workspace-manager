@@ -13,7 +13,6 @@ import { RepoNode, WorktreeNode, WorktreeProvider } from "./worktreeView";
 import {
   addWorktree,
   checkWorktree,
-  cloneBareRepository,
   ensureWorkspaceForConfigurationFeature,
   updateWorktreeViewContexts,
 } from "./extensionCommands";
@@ -190,13 +189,6 @@ export function activate(context: vscode.ExtensionContext): void {
       "worktreeManager.copyWorktreeBranch",
       async (node?: WorktreeNode | { worktree?: Worktree }) => {
         await copyWorktreeBranch(node?.worktree ?? selectedWorktree);
-      },
-    ),
-    vscode.commands.registerCommand(
-      "worktreeManager.cloneBareRepository",
-      async () => {
-        await cloneBareRepository();
-        refreshAll();
       },
     ),
     ...registerRepositoryCommands(),
