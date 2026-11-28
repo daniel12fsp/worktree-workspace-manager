@@ -850,13 +850,27 @@ describe("shellActivityWrapper", () => {
     Object.defineProperty(process, "platform", { value: originalPlatform });
   });
 
-  it("does not alter zsh startup semantics", () => {
-    const wrapper = shellActivityWrapper("/bin/zsh", ["-l"]);
+  it("installs zsh activity hooks without changing the login arguments", () => {
+    const wrapper = shellActivityWrapper("/bin/zsh", ["-l"], "/user/dotfiles");
     expect(wrapper.args).toEqual(["-l"]);
-    expect(wrapper.env).toEqual({});
-    expect(wrapper.cleanupPaths).toEqual([]);
-    expect(mockWriteFileSync).not.toHaveBeenCalled();
+    expect(wrapper.env).toEqual({
+      ZDOTDIR: "/tmp/test-dir",
+      WTWM_ZSH_USER_ZDOTDIR: "/user/dotfiles",
+      WTWM_ZSH_USER_ZDOTDIR_SET: "1",
+    });
+    expect(wrapper.cleanupPaths).toEqual(["/tmp/test-dir"]);
+    expect(mockWriteFileSync).toHaveBeenCalledTimes(3);
   });
+
+  it.each([["-f"], ["-c", "echo hello"]])(
+    "does not inject zsh hooks into a profile starting with %s",
+    (...args) => {
+      const wrapper = shellActivityWrapper("/bin/zsh", args);
+      expect(wrapper.args).toEqual(args);
+      expect(wrapper.env).toEqual({});
+      expect(mockWriteFileSync).not.toHaveBeenCalled();
+    },
+  );
 
   it("wraps bash with --rcfile", () => {
     const wrapper = shellActivityWrapper("/bin/bash", ["--login"]);

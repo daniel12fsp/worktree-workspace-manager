@@ -8,7 +8,7 @@
   },
   "remoteUser": "node",
   "updateRemoteUserUID": true,
-  "postCreateCommand": "node -v && npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest && pi --version",
+  "postCreateCommand": "(test -x /bin/zsh || (sudo apt-get update && sudo apt-get install -y zsh)) && node -v && npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest && pi --version",
   "mounts": [
     "source=/home/pereira/.local/share/pi-agent/home/.pi/agent,target=/home/node/.pi/agent,type=bind"
   ],

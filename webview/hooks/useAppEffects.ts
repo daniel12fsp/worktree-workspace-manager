@@ -29,7 +29,6 @@ interface AppEffectsOptions {
   setState: React.Dispatch<React.SetStateAction<AppState>>;
   terminalApi: ReturnType<typeof useTerminal>;
   vscode: ReturnType<typeof useVsCode>;
-  terminalContainerRef: React.RefObject<HTMLDivElement | null>;
   renderTelemetryCountRef: React.RefObject<number>;
   renderStartedAt: number;
   sendTerminalInput: (data: string) => void;
@@ -41,7 +40,6 @@ export function useAppEffects(options: AppEffectsOptions): void {
     setState,
     terminalApi,
     vscode,
-    terminalContainerRef,
     renderTelemetryCountRef,
     renderStartedAt,
     sendTerminalInput,
@@ -54,8 +52,14 @@ export function useAppEffects(options: AppEffectsOptions): void {
   React.useEffect(() => {
     if (!state.activeSessionId) return;
     const handleKeydown = (event: KeyboardEvent) => {
-      if (isEditableTarget(event.target)) return;
-      if (terminalContainerRef.current?.contains(document.activeElement))
+      // xterm listens on its own textarea, not on the surrounding terminal pane.
+      // Leave xterm, extension inputs, and keys already handled by controls alone.
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        isEditableTarget(event.target) ||
+        isEditableTarget(document.activeElement)
+      )
         return;
       const input = fallbackKeyboardInput(event);
       if (!input) return;
@@ -67,12 +71,7 @@ export function useAppEffects(options: AppEffectsOptions): void {
     return () => {
       window.removeEventListener("keydown", handleKeydown);
     };
-  }, [
-    sendTerminalInput,
-    state.activeSessionId,
-    terminalApi,
-    terminalContainerRef,
-  ]);
+  }, [sendTerminalInput, state.activeSessionId, terminalApi]);
 
   const replayProgress =
     React.useRef<ReturnType<typeof startTerminalReplayProfile>>(undefined);
@@ -237,13 +236,13 @@ function layoutOrder(
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName.toLowerCase();
-  return (
-    tag === "input" ||
-    tag === "textarea" ||
-    tag === "select" ||
-    target.isContentEditable
+  if (!(target instanceof Element)) return false;
+  if (target.closest("input, textarea, select")) return true;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  const contentEditable = target.closest("[contenteditable]");
+  return Boolean(
+    contentEditable &&
+    contentEditable.getAttribute("contenteditable")?.toLowerCase() !== "false",
   );
 }
 

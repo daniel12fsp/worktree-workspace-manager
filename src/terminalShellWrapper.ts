@@ -13,6 +13,7 @@ interface ShellActivityWrapper {
 export function shellActivityWrapper(
   shell: string,
   profileArgs: readonly string[] = [],
+  userZdotdir?: string,
 ): ShellActivityWrapper {
   const base: ShellActivityWrapper = {
     shell,
@@ -27,6 +28,11 @@ export function shellActivityWrapper(
 
   const shellName = path.basename(shell);
   try {
+    // Don't inject hooks into command/script profiles or profiles that skip startup files.
+    if (shellName === "zsh" && profileArgs.every(isZshStartupArg)) {
+      return wrapZsh(base, userZdotdir);
+    }
+
     if (shellName === "bash") {
       const bashDir = fs.mkdtempSync(path.join(os.tmpdir(), "wtwm-bash-"));
       const bashrcPath = path.join(bashDir, "bashrc");
@@ -61,6 +67,111 @@ export function shellActivityWrapper(
   }
 
   return base;
+}
+
+function wrapZsh(
+  base: ShellActivityWrapper,
+  userZdotdir?: string,
+): ShellActivityWrapper {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "wtwm-zsh-"));
+  try {
+    for (const file of [".zshenv", ".zprofile", ".zshrc"] as const) {
+      fs.writeFileSync(path.join(tempDir, file), zshStartupFile(file), {
+        mode: 0o600,
+      });
+    }
+  } catch (error) {
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch (cleanupError) {
+      logError("failed to clean incomplete zsh activity wrapper", {
+        tempDir,
+        cleanupError,
+      });
+    }
+    throw error;
+  }
+  return {
+    ...base,
+    env: {
+      ZDOTDIR: tempDir,
+      WTWM_ZSH_USER_ZDOTDIR: userZdotdir ?? "",
+      WTWM_ZSH_USER_ZDOTDIR_SET: userZdotdir === undefined ? "0" : "1",
+    },
+    cleanupPaths: [tempDir],
+  };
+}
+
+function isZshStartupArg(arg: string): boolean {
+  return arg === "--login" || arg === "--interactive" || /^-[il]+$/.test(arg);
+}
+
+function zshStartupFile(file: ".zshenv" | ".zprofile" | ".zshrc"): string {
+  // Forward startup files at top level so user declarations keep their usual scope.
+  // Restore ZDOTDIR before handing control to the user's .zshrc and login/logout files.
+  const restore = String.raw`unset ZDOTDIR
+if (( __wtwm_zdotdir_set )); then
+  ZDOTDIR=$__wtwm_zdotdir_user
+  if (( __wtwm_zdotdir_exported )); then
+    export ZDOTDIR
+  fi
+fi
+`;
+  const source = `if [[ -r "\${ZDOTDIR-$HOME}/${file}" ]]; then
+  builtin source "\${ZDOTDIR-$HOME}/${file}"
+fi
+`;
+  const redirect = `if [[ -o interactive && -o rcs ]]; then
+  __wtwm_zdotdir_user=\${ZDOTDIR-}
+  __wtwm_zdotdir_set=\${+ZDOTDIR}
+  __wtwm_zdotdir_exported=0
+  if [[ \${(t)ZDOTDIR} == *-export* ]]; then
+    __wtwm_zdotdir_exported=1
+  fi
+  ZDOTDIR=$__wtwm_zdotdir_bootstrap
+  typeset +x ZDOTDIR
+fi
+`;
+  if (file === ".zshenv") {
+    return `__wtwm_zdotdir_bootstrap=$ZDOTDIR
+__wtwm_zdotdir_user=$WTWM_ZSH_USER_ZDOTDIR
+__wtwm_zdotdir_set=$WTWM_ZSH_USER_ZDOTDIR_SET
+__wtwm_zdotdir_exported=1
+unset WTWM_ZSH_USER_ZDOTDIR WTWM_ZSH_USER_ZDOTDIR_SET
+${restore}${source}${redirect}`;
+  }
+  if (file === ".zprofile") return `${restore}${source}${redirect}`;
+
+  // macOS /etc/zshrc can choose its default history path before we restore ZDOTDIR.
+  return `${restore}if [[ "$HISTFILE" == "$__wtwm_zdotdir_bootstrap/.zsh_history" ]]; then
+  HISTFILE="\${ZDOTDIR-$HOME}/.zsh_history"
+fi
+unset __wtwm_zdotdir_bootstrap __wtwm_zdotdir_user __wtwm_zdotdir_set __wtwm_zdotdir_exported
+${source}${zshActivityHooks()}`;
+}
+
+function zshActivityHooks(): string {
+  return String.raw`typeset -g __wtwm_zsh_last_command=''
+
+function __wtwm_zsh_preexec() {
+  __wtwm_zsh_last_command=${"${1:-$2}"}
+  builtin printf '\033]777;wtwm;start;%s\a' "$__wtwm_zsh_last_command"
+}
+
+function __wtwm_zsh_precmd() {
+  local exit_code=$?
+  if [[ -n "$__wtwm_zsh_last_command" && "$exit_code" -ne 0 ]]; then
+    builtin printf '\033]777;wtwm;error;%s;%s\a' "$exit_code" "$__wtwm_zsh_last_command"
+  else
+    builtin printf '\033]777;wtwm;idle\a'
+  fi
+  __wtwm_zsh_last_command=''
+}
+
+autoload -Uz add-zsh-hook
+add-zsh-hook preexec __wtwm_zsh_preexec
+add-zsh-hook precmd __wtwm_zsh_precmd
+`;
 }
 
 export function bashActivityRc(): string {

@@ -205,7 +205,6 @@ export function App({ initialState }: Props) {
     setState,
     terminalApi,
     vscode,
-    terminalContainerRef,
     renderTelemetryCountRef,
     renderStartedAt,
     sendTerminalInput,

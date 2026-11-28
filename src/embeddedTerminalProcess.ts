@@ -30,16 +30,17 @@ export abstract class EmbeddedTerminalProcess extends EmbeddedTerminalDelivery {
     const label = options.label ?? generated.label;
     const terminalNumber = generated.terminalNumber;
     const shellResolution = resolvedTerminalProfile();
-    const wrapper = shellActivityWrapper(
-      shellResolution.shell,
-      shellResolution.args,
-    );
     const env = ptyEnv({
       ...shellResolution.env,
       ...options.env,
       WTWM_WORKTREE_PATH: worktree.path,
-      ...wrapper.env,
     });
+    const wrapper = shellActivityWrapper(
+      shellResolution.shell,
+      shellResolution.args,
+      env.ZDOTDIR,
+    );
+    Object.assign(env, wrapper.env);
     log("embedded terminal spawn prepare", {
       repo: worktree.repo.label,
       worktree: worktree.name,

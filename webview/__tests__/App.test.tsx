@@ -414,6 +414,23 @@ describe("App", () => {
     });
   });
 
+  it("forwards keys when focus is on the terminal pane instead of xterm's input", () => {
+    const mockVsCode = createMockVsCode();
+    renderWithVsCode(twoSessionState("s1"), mockVsCode);
+    const pane = document.querySelector<HTMLDivElement>("#terminal")!;
+    pane.tabIndex = -1;
+    pane.focus();
+    expect(document.activeElement).toBe(pane);
+
+    fireEvent.keyDown(pane, { key: "b" });
+
+    expect(mockVsCode.postMessage).toHaveBeenCalledWith({
+      type: "input",
+      id: "s1",
+      data: "b",
+    });
+  });
+
   it("selects adjacent sessions with the terminal-focused shortcuts", () => {
     const mockVsCode = createMockVsCode();
     renderWithVsCode(
@@ -613,22 +630,26 @@ describe("App", () => {
     );
   });
 
-  it("does not forward fallback keyboard input from editable controls", async () => {
+  it("does not forward fallback keyboard input from editable controls", () => {
     const mockVsCode = createMockVsCode();
-    renderWithVsCode(
-      {
-        repos: [],
-        activeSessionId: "s1",
-        activeOutput: "",
-        hasWorkspace: true,
-        home: "/home/user",
-        loadingWorktrees: new Set(),
-      },
-      mockVsCode,
-    );
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    fireEvent.keyDown(input, { key: "a" });
+    renderWithVsCode(twoSessionState("s1"), mockVsCode);
+    const findInput = document.querySelector<HTMLInputElement>("#findInput")!;
+    findInput.focus();
+    fireEvent.keyDown(findInput, { key: "a" });
+    fireEvent.keyDown(window, { key: "b" });
+    expect(document.activeElement).toBe(findInput);
+    findInput.blur();
+
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    const child = editor.appendChild(document.createElement("span"));
+    document.body.appendChild(editor);
+    fireEvent.keyDown(child, { key: "c" });
+
+    const terminalInput = document.createElement("textarea");
+    document.querySelector("#terminal")!.appendChild(terminalInput);
+    terminalInput.focus();
+    fireEvent.keyDown(terminalInput, { key: "d" });
 
     expect(mockVsCode.postMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "input" }),

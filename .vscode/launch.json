@@ -13,6 +13,18 @@
       ],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       "preLaunchTask": "prepare-extension-host"
+    },
+    {
+      "name": "Run Worktree Manager Extension (zsh Repro)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}/.vscode/.worktree-manager-dev.code-workspace"
+      ],
+      "env": { "SHELL": "/bin/zsh" },
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "prepare-extension-host"
     }
   ]
 }

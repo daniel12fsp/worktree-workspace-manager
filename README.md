@@ -191,6 +191,12 @@ Fixtures are generated under `.vscode/.dev-fixtures/`. Open `README.md` at eithe
 
 To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the fixtures or switch from an older fixture layout, close the Development Host and move `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` aside (or delete them if you do not need any local changes), then press **F5** again.
 
+### Reproduce the missing command name on Linux
+
+1. Install zsh if `/bin/zsh` is missing (on Debian or Ubuntu, `sudo apt install zsh`).
+2. In **Run and Debug**, select **Run Worktree Manager Extension (zsh Repro)** and press **F5**. This sets `SHELL=/bin/zsh` for the Extension Development Host without changing your login shell. If your VS Code settings override the shell, set `worktreeManager.terminalShell` to `/bin/zsh` in the development workspace.
+3. Open a **Worktree Manager embedded terminal** (not VS Code’s integrated terminal) and run `sleep 5`. The terminal’s status should show `sleep` while the command is running. If it stays `idle`, the bug is reproduced.
+
 ## License
 
 MIT
