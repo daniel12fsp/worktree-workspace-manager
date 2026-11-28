@@ -15,6 +15,17 @@
       "preLaunchTask": "prepare-extension-host"
     },
     {
+      "name": "Run Worktree Manager Extension (Fixture Folder)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}/.vscode/.dev-fixtures/be-project"
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "prepare-extension-host"
+    },
+    {
       "name": "Run Worktree Manager Extension (No Workspace)",
       "type": "extensionHost",
       "request": "launch",

@@ -118,9 +118,6 @@ export abstract class EmbeddedTerminalWebviewMessages extends EmbeddedTerminalAc
       createWorkspace: async () => {
         await vscode.commands.executeCommand(createWorkspaceCommand);
       },
-      openMenu: async () => {
-        await vscode.commands.executeCommand("worktreeManager.showMenu");
-      },
       selectPreviousTerminal: async () => {
         await vscode.commands.executeCommand(
           "worktreeManager.selectPreviousEmbeddedTerminal",

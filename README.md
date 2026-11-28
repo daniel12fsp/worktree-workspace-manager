@@ -191,9 +191,13 @@ Fixtures are generated under `.vscode/.dev-fixtures/`. Open `README.md` at eithe
 
 To run the unit tests from VS Code, choose **Tasks: Run Test Task**. To reset the fixtures or switch from an older fixture layout, close the Development Host and move `.vscode/.dev-fixtures/` and `.vscode/.worktree-manager-dev.code-workspace` aside (or delete them if you do not need any local changes), then press **F5** again.
 
+### Open a fixture folder in Explorer
+
+Close any existing Extension Development Host. Select **Run Worktree Manager Extension (Fixture Folder)** in **Run and Debug** and press **F5**. The host opens `.vscode/.dev-fixtures/be-project/` as its Explorer root, not as a standalone file or a `.code-workspace` file. Edits stay in the generated fixture.
+
 ### Test startup without a workspace
 
-1. Close any existing Extension Development Host. In **Run and Debug**, select **Run Worktree Manager Extension (No Workspace)** and press **F5**. The host opens the generated `.vscode/.dev-fixtures/be-project/README.md` as a standalone file, with no folder or workspace open. This leaves the original project files untouched.
+1. Close any existing Extension Development Host. In **Run and Debug**, select **Run Worktree Manager Extension (No Workspace)** and press **F5**. This separate configuration opens the generated `.vscode/.dev-fixtures/be-project/README.md` as a standalone file, with no folder or workspace open.
 2. Check that the bottom-right notification explains why Worktree Focus needs a workspace. It should offer **Create & Open Workspace** and **Not Now** without blocking the editor. Select **Not Now** or dismiss it with **×**, then open **Terminals by Worktree** and confirm that **Create & Open Workspace** is still available.
 3. Select **Create & Open Workspace**, pick `.vscode/.dev-fixtures/be-project`, and save a new `.code-workspace` file inside `.vscode/.dev-fixtures/` so it stays out of Git. The same window should open the new workspace without showing the startup notification again.
 

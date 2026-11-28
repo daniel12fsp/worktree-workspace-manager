@@ -899,14 +899,10 @@ describe("Welcome", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders message", () => {
+  it("renders the message without buttons by default", () => {
     renderWithVsCode(<Welcome message="Hello World" />);
     expect(screen.getByText("Hello World")).toBeTruthy();
-  });
-
-  it("renders open menu button", () => {
-    renderWithVsCode(<Welcome message="Test" />);
-    expect(screen.getByText("Open Worktree Manager Menu")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

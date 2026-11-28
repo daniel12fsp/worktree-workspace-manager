@@ -2011,7 +2011,6 @@ describe("EmbeddedTerminalViewProvider", () => {
       webview: mockWebview,
     } as any;
     provider.resolveWebviewView(mockView);
-    await messageHandler!({ type: "openMenu" });
     await messageHandler!({ type: "createWorkspace" });
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       "worktreeManager.createWorkspace",
@@ -2022,9 +2021,6 @@ describe("EmbeddedTerminalViewProvider", () => {
     );
     await messageHandler!({ type: "selectPreviousTerminal" });
     await messageHandler!({ type: "selectNextTerminal" });
-    expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith(
-      "worktreeManager.showMenu",
-    );
     expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith(
       "worktreeManager.selectPreviousEmbeddedTerminal",
     );

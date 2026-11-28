@@ -21,13 +21,6 @@ export function Welcome({ message, showCreateWorkspace }: Props) {
           {createWorkspaceLabel}
         </button>
       )}
-      <button
-        onClick={() => {
-          vscode.postMessage({ type: "openMenu" });
-        }}
-      >
-        Open Worktree Manager Menu
-      </button>
     </div>
   );
 }

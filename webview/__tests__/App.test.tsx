@@ -166,9 +166,11 @@ describe("App", () => {
         "Keep Explorer and Search focused on your selected worktree. Worktree Focus requires a VS Code workspace to hide inactive worktrees.",
       ),
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Create & Open Workspace" }),
-    );
+    const button = screen.getByRole("button", {
+      name: "Create & Open Workspace",
+    });
+    expect(screen.getAllByRole("button")).toEqual([button]);
+    fireEvent.click(button);
     expect(vscode.postMessage).toHaveBeenCalledWith({
       type: "createWorkspace",
     });
@@ -192,14 +194,12 @@ describe("App", () => {
     );
   });
 
-  it("keeps the regular welcome state when a workspace is open", () => {
+  it("shows a text-only welcome state when a workspace has no repositories", () => {
     renderWithVsCode({ ...twoSessionState("s1"), repos: [] });
     expect(
       screen.getByText("No bare repository workspace folders yet."),
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Create & Open Workspace" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("counts queued writes and mounted rows on demand, including hidden xterms", () => {
