@@ -167,7 +167,7 @@ Close any existing Extension Development Host. Select **Run Worktree Manager Ext
 
 1. Close any existing Extension Development Host. In **Run and Debug**, select **Run Worktree Manager Extension (No Workspace)** and press **F5**. This separate configuration opens the generated `.vscode/.dev-fixtures/be-project/README.md` as a standalone file, with no folder or workspace open.
 2. Check that the bottom-right notification explains why Worktree Focus needs a workspace. It should offer **Create & Open Workspace** and **Not Now** without blocking the editor. Select **Not Now** or dismiss it with **×**, then open **Terminals by Worktree** and confirm that **Create & Open Workspace** is still available.
-3. Select **Create & Open Workspace**, pick `.vscode/.dev-fixtures/be-project`, and save a new `.code-workspace` file inside `.vscode/.dev-fixtures/` so it stays out of Git. The same window should open the new workspace without showing the startup notification again.
+3. Select **Create & Open Workspace**, pick `.vscode/.dev-fixtures/be-project`, and save a new `.code-workspace` file inside `.vscode/.dev-fixtures/` so it stays out of Git. The same window should open the new workspace without showing the startup notification again. If that filename already exists, choose **Open Existing Workspace** or **Choose Another Name**; the existing file is never overwritten.
 
 ### Reproduce the missing command name on Linux
 
